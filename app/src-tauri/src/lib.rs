@@ -243,7 +243,7 @@ fn inspect_input(path: String, mode: InputMode) -> Result<InputInfo, String> {
         .to_string();
     Ok(InputInfo {
         path: path.clone(),
-        prefix: fastnlr::derive_genome_prefix(Path::new(&path)),
+        prefix: nlr_cli::derive_genome_prefix(Path::new(&path)),
         name,
         size_bytes: metadata.len(),
         compressed: path.to_ascii_lowercase().ends_with(".gz"),
@@ -318,7 +318,7 @@ fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
         .plant_class
         .as_deref()
         .ok_or_else(|| "plantClass is required in genome mode".to_string())?;
-    let profile = fastnlr::TirProfile::parse(plant_class)
+    let profile = nlr_cli::TirProfile::parse(plant_class)
         .map_err(|error| format!("invalid plantClass: {error}"))?;
     config.tir_profile = profile;
     if let Some(threads) = request.threads {
@@ -358,7 +358,7 @@ fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
     fs::create_dir_all(&output_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
 
     Ok(GenomeJob {
-        prefix: fastnlr::derive_genome_prefix(Path::new(&request.input_path)),
+        prefix: nlr_cli::derive_genome_prefix(Path::new(&request.input_path)),
         config,
         output_dir,
         flank: request.flank.unwrap_or(2000),
@@ -395,7 +395,7 @@ fn build_annotation_job(request: AnnotationJobRequest) -> Result<AnnotationJob, 
     fs::create_dir_all(&output_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
 
     Ok(AnnotationJob {
-        prefix: fastnlr::derive_genome_prefix(Path::new(&request.input_path)),
+        prefix: nlr_cli::derive_genome_prefix(Path::new(&request.input_path)),
         config,
         output_dir,
     })
@@ -790,15 +790,15 @@ mod tests {
     #[test]
     fn derives_prefix_for_plain_and_gzip_fasta() {
         assert_eq!(
-            fastnlr::derive_genome_prefix(Path::new("/tmp/genome.fa")),
+            nlr_cli::derive_genome_prefix(Path::new("/tmp/genome.fa")),
             "genome"
         );
         assert_eq!(
-            fastnlr::derive_genome_prefix(Path::new("/tmp/genome.FASTA.GZ")),
+            nlr_cli::derive_genome_prefix(Path::new("/tmp/genome.FASTA.GZ")),
             "genome"
         );
         assert_eq!(
-            fastnlr::derive_genome_prefix(Path::new("C:\\data\\genome.ffn")),
+            nlr_cli::derive_genome_prefix(Path::new("C:\\data\\genome.ffn")),
             "genome"
         );
     }
@@ -833,7 +833,7 @@ mod tests {
         request.plant_class = Some("monocot".to_string());
         request.tir_accept_p = None;
         let job = build_genome_job(request).unwrap();
-        assert_eq!(job.config.tir_profile, fastnlr::TirProfile::Monocot);
+        assert_eq!(job.config.tir_profile, nlr_cli::TirProfile::Monocot);
         assert_eq!(job.config.tir_accept_p, 1e-6);
         assert_eq!(job.config.locus_filter.unwrap().min_tir_span, 100);
 
