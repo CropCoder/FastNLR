@@ -56,16 +56,6 @@ const textVersions = {
     /version="\$\{1:-v([0-9]+\.[0-9]+\.[0-9]+)\}"/,
     "default Unix installer version",
   ),
-  "skills/fastnlr/scripts/install_fastnlr.ps1": matchedVersion(
-    "skills/fastnlr/scripts/install_fastnlr.ps1",
-    /param\(\[string\]\$Version = "v([0-9]+\.[0-9]+\.[0-9]+)"\)/,
-    "default PowerShell installer version",
-  ),
-  "packaging/Build-TBtools-Plugin-V1.sh": matchedVersion(
-    "packaging/Build-TBtools-Plugin-V1.sh",
-    /version="\$\{2:-v([0-9]+\.[0-9]+\.[0-9]+)\}"/,
-    "default TBtools package version",
-  ),
 };
 
 const versions = { ...jsonVersions, ...cargoVersions, ...textVersions };

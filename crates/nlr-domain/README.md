@@ -78,7 +78,7 @@ Measured on RefPlantNLR (400 proteins, shuffled-sequence negative control):
 - `has_cterm_lrr`: at least one passed LRR starts after the first NB-ARC block.
 - `complete`: NB-ARC and C-terminal LRR are both present.
 - `family`: biological lineage inferred from the N-terminal domain and NB-ARC.
-- `is_nlr`: NB-ARC is present, or TIR is present together with C-terminal LRR.
+- `is_nlr`: NB-ARC is present, or a passed TIR domain is present (TIR-only proteins included).
 
 ## Example
 

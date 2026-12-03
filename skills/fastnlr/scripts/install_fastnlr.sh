@@ -2,21 +2,19 @@
 #
 # 下载并安装 FastNLR 最新版预编译二进制到 ~/.local/bin。
 #
-# 用法：bash install_fastnlr.sh [版本号，如 v2.0.1]
+# 用法：bash install_fastnlr.sh [版本号，如 v2.0.3]
 #
 # Author: Jiwen Zhao (https://github.com/CropCoder)
 
 set -euo pipefail
 
-version="${1:-v2.0.1}"
+version="${1:-v2.0.3}"
 base_url="https://github.com/CropCoder/FastNLR/releases/download/${version}"
 
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) target="x86_64-unknown-linux-gnu" ;;
-  Darwin-x86_64) target="x86_64-apple-darwin" ;;
-  Darwin-arm64) target="aarch64-apple-darwin" ;;
   *)
-    echo "unsupported platform: $(uname -s)-$(uname -m)" >&2
+    echo "unsupported platform: $(uname -s)-$(uname -m); use the Windows or macOS desktop app" >&2
     exit 1
     ;;
 esac

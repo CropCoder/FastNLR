@@ -49,7 +49,8 @@ applying the requested flank.
 
 The coordinates in the header are the same clamped interval used to slice the sequence. This
 interval normally extends the GFF/BED locus by `flanking` bases on each side, followed by clamping
-to the contig boundaries.
+to the contig boundaries. These header coordinates are 0-based half-open, matching `.nlr.txt`,
+BED and `summary.json`; only GFF/GFF3 records use 1-based closed coordinates.
 
 ## Coordinate guarantees
 

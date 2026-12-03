@@ -9,7 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
-nlr-core = { path = "../nlr-core", version = "2.0.1" }
-nlr-config = { path = "../nlr-config", version = "2.0.1" }
-nlr-seq = { path = "../nlr-seq", version = "2.0.1" }
+nlr-core = { path = "../nlr-core", version = "2.0.3" }
+nlr-config = { path = "../nlr-config", version = "2.0.3" }
+nlr-seq = { path = "../nlr-seq", version = "2.0.3" }
 wide = { workspace = true }

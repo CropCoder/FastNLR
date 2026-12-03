@@ -227,7 +227,7 @@ impl MotifList {
                 "TIR-only"
             }
         } else if class.starts_with("CC") {
-            if self.motifs.iter().any(|m| matches!(m.id, 21 | 23)) {
+            if self.nterm_cc_block_uses_rnl_motif(def) {
                 "RNL"
             } else {
                 "CNL"
@@ -237,6 +237,77 @@ impl MotifList {
         } else {
             "Other"
         }
+    }
+
+    /// 判断被选中的 N 端 CC 块是否含 RNL 型 motif。
+    ///
+    /// 与 [`crate::signature_def::canonical_domain_string_with_scores`] 的 N 端域选择
+    /// 保持一致：CC/TIR 同时出现时按「块规模 → 证据强度 → 靠近 NB-ARC」选择，否则取
+    /// 最靠近 NB-ARC 的 CC/TIR 块。该函数只用于 `family()` 的 RNL/CNL 判别。
+    fn nterm_cc_block_uses_rnl_motif(&self, def: &AnnotatorSignatureDefinition) -> bool {
+        let mut blocks: Vec<(DomainCategory, usize, f64, usize, usize)> = Vec::new();
+        for (i, motif) in self.motifs.iter().enumerate() {
+            let category = def.category(motif.id);
+            if matches!(category, DomainCategory::Na | DomainCategory::Linker) {
+                continue;
+            }
+            let score = if motif.pvalue > 0.0 {
+                -motif.pvalue.log10()
+            } else {
+                f64::INFINITY
+            };
+            match blocks.last_mut() {
+                Some(last) if last.0 == category => {
+                    last.1 += 1;
+                    last.2 = last.2.max(score);
+                    last.4 = i + 1;
+                }
+                _ => blocks.push((category, 1, score, i, i + 1)),
+            }
+        }
+
+        let Some(first_nbarc) = blocks
+            .iter()
+            .position(|block| block.0 == DomainCategory::Nbarc)
+        else {
+            return false;
+        };
+
+        let nterm_candidates: Vec<(usize, DomainCategory, usize, f64, usize, usize)> = blocks
+            .iter()
+            .take(first_nbarc)
+            .enumerate()
+            .filter(|(_, block)| matches!(block.0, DomainCategory::Cc | DomainCategory::Tir))
+            .map(|(idx, &(category, size, score, start, end))| {
+                (idx, category, size, score, start, end)
+            })
+            .collect();
+        if nterm_candidates.is_empty() {
+            return false;
+        }
+
+        let mixed = nterm_candidates
+            .iter()
+            .any(|(_, category, ..)| *category == DomainCategory::Cc)
+            && nterm_candidates
+                .iter()
+                .any(|(_, category, ..)| *category == DomainCategory::Tir);
+        let selected = if mixed {
+            nterm_candidates.iter().max_by(|a, b| {
+                a.2.cmp(&b.2)
+                    .then_with(|| a.3.total_cmp(&b.3))
+                    .then_with(|| a.0.cmp(&b.0))
+            })
+        } else {
+            nterm_candidates.last()
+        };
+
+        selected.is_some_and(|(_, category, _, _, start, end)| {
+            *category == DomainCategory::Cc
+                && self.motifs[*start..*end]
+                    .iter()
+                    .any(|motif| matches!(motif.id, 21 | 23))
+        })
     }
 
     /// Loci span (0-based, min/max of the four first/last values).

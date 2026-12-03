@@ -9,7 +9,7 @@
 [![CI](https://github.com/CropCoder/FastNLR/actions/workflows/rust.yml/badge.svg)](https://github.com/CropCoder/FastNLR/actions)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-2.0.1-green.svg)](https://github.com/CropCoder/FastNLR/releases)
+[![Version](https://img.shields.io/badge/version-2.0.3-green.svg)](https://github.com/CropCoder/FastNLR/releases)
 
 [Install](#install) · [Quick start](#quick-start) · [Features](#features) · [Performance](#performance) ·
 [Interfaces](#other-interfaces) · [Website](https://cropcoder.github.io/FastNLR/) · [Citation](#citation)
@@ -32,6 +32,8 @@ assembled genome, or uses an optional GFF3 annotation to translate and classify 
 
 ### Recommended — bioconda
 
+Linux CLI:
+
 ```bash
 conda install bioconda::fastnlr
 ```
@@ -39,9 +41,9 @@ conda install bioconda::fastnlr
 ### Prebuilt binary
 
 ```bash
-curl -L -o fastnlr-v2.0.1-x86_64-unknown-linux-gnu.tar.gz \
-  https://github.com/CropCoder/FastNLR/releases/download/v2.0.1/fastnlr-v2.0.1-x86_64-unknown-linux-gnu.tar.gz
-tar -xzf fastnlr-v2.0.1-x86_64-unknown-linux-gnu.tar.gz
+curl -L -o fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz \
+  https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz
 ./fastnlr --version
 ```
 
@@ -83,7 +85,7 @@ Package page: <https://anaconda.org/bioconda/fastnlr> · Packaging recipe: [`con
 # 1. Genome (DNA) mode — built-in motif library, 8 threads
 #    -> results/<genome>.nlr.txt, .nlr.gff, .nlr.bed, .motifs.bed, .nbarc.fasta,
 #       .loci.fasta, .stats.tsv, .summary.txt, .summary.json
-fastnlr -i genome.fasta -o results -t 8
+fastnlr -i genome.fasta -o results -t 8 --plant-class dicot
 
 # 2. GFF3 mode — translate the longest CDS transcript per annotated gene,
 #    then classify the proteins with ordered HMM evidence only.
@@ -92,12 +94,15 @@ fastnlr -i genome.fasta -o results -t 8
 fastnlr -i genome.fasta --gff annotation.gff3 -o annotation_results
 
 # 3. Resume a run (skips the expensive scan)
-fastnlr -i genome.fasta -o results --checkpoint ckpt/
+fastnlr -i genome.fasta -o results --plant-class dicot --checkpoint ckpt/
 ```
 
 Run `fastnlr --help` for the full flag reference, or see the
 [project page](https://cropcoder.github.io/FastNLR/) for annotated examples, output-format
 details and benchmark results.
+
+`.nlr.txt`, BED and `summary.json` use 0-based half-open coordinates. GFF/GFF3 records use
+1-based closed coordinates.
 
 ## Features
 
@@ -118,11 +123,12 @@ details and benchmark results.
   segments are merged back into their parent locus, so one gene is not reported as several loci.
 - **High-precision defaults** — TIR motifs use a stricter acceptance threshold
   (`--tir-accept-p`, default `1e-7`), and post-assembly filtering removes unsupported partial
-  loci. Use `--keep-partial-loci` to restore legacy behaviour.
+  loci. Use `--plant-class monocot` for short/divergent monocot TIR-only proteins, or
+  `--keep-partial-loci` to restore legacy behaviour.
 - **RNL-aware default library** — the default profile includes the classic 20 motifs plus
-  RNL/helper-CC profiles 21 and 23 and conservative `CC,1` seeds. This recovers ADR1-L1
-  without relaxing the global PWM p-value threshold. An optional 28-motif RNL/TIR library
-  remains available for broader exploratory scans.
+  RNL/helper-CC profiles 21 and 23 and conservative `CC,1` seeds. This recovers ADR1-L1 without
+  relaxing the global PWM p-value threshold. An optional 28-motif RNL/TIR library remains
+  available for broader exploratory scans.
 - **GFF3-guided protein mode** — with `--gff`, FastNLR selects the longest CDS transcript per
   annotated gene, streams the genome to extract and translate CDS, then classifies the proteins
   with 23 bundled Pfam HMMs. The 18 LRR models are scanned only for NB-ARC/TIR candidates.
@@ -157,17 +163,20 @@ roughly 40× and is not intended for production runs.
 and 8 threads. It scanned 7,918 fragments, assembled 4,929 motif hits into 210 NLR loci, and
 finished in 43.6 s with 162 MB peak RSS.
 
-**Accuracy** (RefPlantNLR, 400 curated NLR CDS): **99.75%** gene recall and **96.49%**
-domain-architecture agreement — rising to **98.19%** when the 12 reference entries whose
-`Structure` and `Subclass` columns contradict each other are excluded. Per-domain F1 is
-1.000 (NB-ARC), 0.999 (LRR), 0.995 (TIR) and 0.989 (CC).
+**Historical curated-label accuracy** (RefPlantNLR, 400 positive NLR CDS): 99.75% detection
+and 96.49% domain-architecture agreement under the older curated `Structure`/`Subclass`
+labels. Under the current 23-HMM truth definition, v2.0.1 reported 99.75% detection,
+87.75% class exact, 93.75% collapsed-family agreement and 94.25% N-terminal agreement.
+These metrics are not interchangeable.
+
+Genome-versus-GFF3 benchmark comparisons follow
+`NLR-Locus-Accuracy-Rule-V2`: Result1 is the DNA prediction set, Result2 is the
+GFF3-HMM set, and unique-locus matching reports shared, missed and potential loci.
+`gene_recall`, `locus_precision` and F1 are retained only for legacy traceability and
+must not be interpreted as independent overall accuracy.
 
 ## Other interfaces
 
-- **Web server** — `fastnlr-server` is a self-contained axum service with an embedded UI and a
-  job-oriented REST API. Build with `cargo build --release -p nlr-server`, then run
-  `fastnlr-server --port 8787`. It is also packaged as a local TBtools web plugin via
-  `packaging/Build-TBtools-Plugin-V1.sh`.
 - **Desktop app** — the Tauri 2 application in `app/` provides native Windows and macOS workflows,
   live progress and cancellation, persistent run history, result tables, summary charts, and an
   interactive chromosome panorama with locus filtering and density curves while reusing the same

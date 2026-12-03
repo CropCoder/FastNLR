@@ -232,7 +232,7 @@ pub struct NlrArchitecture {
     pub has_cterm_lrr: bool,
     /// 存在 NB-ARC 且存在 C 端 LRR；不等同于生物学 family。
     pub complete: bool,
-    /// 是否算 NLR 候选：含 NB-ARC，或含 TIR 且含 C 端 LRR。
+    /// 是否算 NLR 候选：含 NB-ARC 或通过 GA 的 TIR（包括 TIR-only）。
     pub is_nlr: bool,
 }
 
@@ -488,10 +488,9 @@ pub fn classify(hmm_hits: &[DomainHit]) -> NlrArchitecture {
     let has_tir = passed.iter().any(|h| h.category == DomainCategory::Tir);
     let has_lrr_any = passed.iter().any(|h| h.category == DomainCategory::Lrr);
     let has_cterm_lrr = passed_lrr_is_cterm(&passed);
-    let selected_nterm_rpw8 = selected_nterm_uses_rpw8(&passed);
-
     let cats: Vec<DomainCategory> = passed.iter().map(|h| h.category).collect();
     let scores: Vec<f64> = passed.iter().map(|h| h.bitscore as f64).collect();
+    let selected_nterm_rpw8 = selected_nterm_uses_rpw8(&passed, &cats, &scores);
     let (nterm_cat, class) = nlr_core::signature_def::canonical_domain_string_with_scores(
         &cats,
         Some(&scores),
@@ -503,7 +502,7 @@ pub fn classify(hmm_hits: &[DomainHit]) -> NlrArchitecture {
         None if has_nbarc => "NB-only".to_string(),
         None => "None".to_string(),
     };
-    let family = if has_nbarc && has_tir {
+    let family = if has_nbarc && nterm == "TIR" {
         "TNL"
     } else if has_nbarc && nterm == "CC" && selected_nterm_rpw8 {
         "RNL"
@@ -526,81 +525,51 @@ pub fn classify(hmm_hits: &[DomainHit]) -> NlrArchitecture {
         has_lrr_any,
         has_cterm_lrr,
         complete: has_nbarc && has_cterm_lrr,
-        is_nlr: has_nbarc || (has_tir && has_cterm_lrr),
+        is_nlr: has_nbarc || has_tir,
     }
 }
 
 /// C 端 LRR 必须位于首个 NB-ARC 块之后；若没有 NB-ARC，则以首个 TIR 块为锚点。
 fn passed_lrr_is_cterm(passed: &[&DomainHit]) -> bool {
-    let (anchor_category, anchor) = if let Some(index) = passed
+    let anchor_category = if passed
         .iter()
-        .position(|hit| hit.category == DomainCategory::Nbarc)
+        .any(|hit| hit.category == DomainCategory::Nbarc)
     {
-        (DomainCategory::Nbarc, index)
-    } else if let Some(index) = passed
-        .iter()
-        .position(|hit| hit.category == DomainCategory::Tir)
-    {
-        (DomainCategory::Tir, index)
+        DomainCategory::Nbarc
+    } else if passed.iter().any(|hit| hit.category == DomainCategory::Tir) {
+        DomainCategory::Tir
     } else {
         return false;
     };
+    let anchors: Vec<&DomainHit> = passed
+        .iter()
+        .copied()
+        .filter(|hit| hit.category == anchor_category)
+        .collect();
 
-    let anchor_end = passed[anchor..]
-        .iter()
-        .take_while(|hit| hit.category == anchor_category)
-        .map(|hit| hit.end)
-        .max()
-        .unwrap_or(passed[anchor].end);
-    passed
-        .iter()
-        .skip(anchor + 1)
-        .any(|hit| hit.category == DomainCategory::Lrr && hit.start > anchor_end)
+    passed.iter().copied().any(|lrr| {
+        lrr.category == DomainCategory::Lrr
+            && anchors.iter().any(|anchor| anchor.end < lrr.start)
+            && anchors
+                .iter()
+                .all(|anchor| lrr.start > anchor.end || lrr.end < anchor.start)
+    })
 }
 
 /// Whether the N-terminal CC evidence selected by the ordered-domain model contains RPW8.
 ///
 /// A passed RPW8 hit elsewhere (for example after NB-ARC) must not turn an Rx_N/R1-type
 /// CNL into an RNL.
-fn selected_nterm_uses_rpw8(passed: &[&DomainHit]) -> bool {
-    let Some(first_nbarc) = passed
-        .iter()
-        .position(|h| h.category == DomainCategory::Nbarc)
-    else {
+fn selected_nterm_uses_rpw8(
+    passed: &[&DomainHit],
+    cats: &[DomainCategory],
+    scores: &[f64],
+) -> bool {
+    let Some(selected) = nlr_core::signature_def::select_nterm_block(cats, Some(scores)) else {
         return false;
     };
-
-    let mut blocks: Vec<(DomainCategory, usize, usize)> = Vec::new();
-    for (idx, hit) in passed[..first_nbarc].iter().enumerate() {
-        let cat = hit.category;
-        if !matches!(cat, DomainCategory::Cc | DomainCategory::Tir) {
-            continue;
-        }
-        match blocks.last_mut() {
-            Some(last) if last.0 == cat => last.2 = idx + 1,
-            _ => blocks.push((cat, idx, idx + 1)),
-        }
-    }
-    if blocks.is_empty() {
-        return false;
-    }
-
-    let mixed = blocks.iter().any(|b| b.0 == DomainCategory::Cc)
-        && blocks.iter().any(|b| b.0 == DomainCategory::Tir);
-    let selected = if mixed {
-        blocks
-            .iter()
-            .enumerate()
-            .max_by_key(|(idx, (_, start, end))| (end - start, *idx))
-            .map(|(_, block)| block)
-    } else {
-        blocks.last()
-    };
-    let Some((category, start, end)) = selected else {
-        return false;
-    };
-    *category == DomainCategory::Cc
-        && passed[*start..*end]
+    selected.category == DomainCategory::Cc
+        && passed[selected.start..selected.end]
             .iter()
             .any(|h| h.model_acc.split('.').next() == Some("PF05659"))
 }

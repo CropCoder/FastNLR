@@ -38,13 +38,14 @@ const interruptedEntry = {
     mode: "genome",
     inputPath: "/data/genome.fa",
     outputDir: "/data/results",
+    plantClass: "dicot",
     threads: 4,
     flank: 2000,
     seqsPerThread: 1000,
     checkpointDir: "",
     motifAcceptP: "0.00001",
     motifPrelimP: "0.0001",
-    tirAcceptP: "0.0000001",
+    tirAcceptP: "",
     flexibleSeed: "3",
     noFlexibleSeed: false,
     requirePloop: false,
@@ -61,7 +62,7 @@ const interruptedEntry = {
 describe("appStore initialization", () => {
   beforeEach(() => {
     getRuntimeInfo.mockResolvedValue({
-      version: "2.0.1",
+      version: "2.0.3",
       os: "windows",
       arch: "x86_64",
       logicalCpus: 12,

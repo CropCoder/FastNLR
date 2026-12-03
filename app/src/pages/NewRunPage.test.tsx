@@ -24,7 +24,7 @@ describe("NewRunPage", () => {
     useAppStore.setState({
       initialized: true,
       runtime: {
-        version: "2.0.1",
+        version: "2.0.3",
         os: "linux",
         arch: "x86_64",
         logicalCpus: 8,
@@ -58,6 +58,7 @@ describe("NewRunPage", () => {
       ...newRunTestHelpers.baseDefaults(),
       inputPath: "/data/genome.fa",
       outputDir: "/data/results",
+      plantClass: "dicot" as const,
       threads: 8,
       motifCategories: "21=CC",
       extraSeeds: "21,4",
@@ -66,6 +67,7 @@ describe("NewRunPage", () => {
     expect(draft.mode).toBe("genome");
     if (draft.mode === "genome") {
       expect(draft.inputPath).toBe("/data/genome.fa");
+      expect(draft.plantClass).toBe("dicot");
       expect(draft.threads).toBe(8);
       expect(draft.extraSeeds).toBe("21,4");
     }

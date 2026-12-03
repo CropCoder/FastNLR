@@ -19,12 +19,11 @@ members = [
     "crates/nlr-report",
     "crates/nlr-plot",
     "crates/nlr-service",
-    "crates/nlr-server",
     "crates/nlr-cli",
 ]
 
 [workspace.package]
-version = "2.0.1"
+version = "2.0.3"
 edition = "2021"
 authors = ["Jiwen Zhao (https://github.com/CropCoder)"]
 license = "GPL-3.0-only"

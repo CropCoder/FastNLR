@@ -201,12 +201,8 @@ pub fn run_annotation_tracked(
         .num_threads(config.threads.max(1))
         .build()
         .map_err(|error| std::io::Error::other(error.to_string()))?;
-    let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let interrupted_flag = interrupted.clone();
-    let _ = ctrlc::set_handler(move || {
-        tracing::warn!("interrupt signal received, stopping GFF3 annotation after current batch");
-        interrupted_flag.store(true, std::sync::atomic::Ordering::SeqCst);
-    });
+    crate::install_signal_handler();
+    let start_epoch = crate::signal_epoch();
 
     let mut reader = nlr_seq::fasta::FastaReader::from_file(&config.genome_fasta)?;
     let mut records = Vec::with_capacity(estimated_total as usize);
@@ -264,7 +260,7 @@ pub fn run_annotation_tracked(
                     estimated_total,
                 }),
                 RunControl::Break
-            ) || interrupted.load(std::sync::atomic::Ordering::SeqCst)
+            ) || crate::signal_interrupted(start_epoch)
             {
                 canceled = true;
                 break;

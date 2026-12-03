@@ -6,6 +6,19 @@
 - **家族 `family`**：TNL / RNL / CNL / NB-only / TIR-only / Other；RNL 与 CNL 共享
   `CC-NBARC-LRR` 架构时以 N 端 CC 来源区分。
 - **motif 计数**：按 motif id 统计所有通过显著性阈值的命中。
+- **序列计数**：`assembly_sequence_count` 统计全部 FASTA 序列；`motif_sequence_count`
+  仅统计至少产生一个 motif 的序列。旧 `sequence_count` 保留兼容，当前等于 assembly 计数。
 - **每染色体统计**：`motifs`、`nlrs`、`complete_nlrs` 三项。
+- **plant class**：DNA 模式必须声明 monocot 或 dicot，TIR 阈值与 TIR-only 过滤规则随其变化。
 
 报告召回/精确率等指标时，需同时说明金标准口径；不同金标准的绝对召回率不可直接比较。
+
+## 基因组 + GFF3 准确性评价
+
+严格遵循 `benchmark/standards/NLR-Locus-Accuracy-Rule-V2.md`：
+
+- Result1 为 DNA 模式候选位点，Result2 为 GFF3 最长转录本翻译后经 HMM 确认的 NLR 位点。
+- 同序列至少 1 bp 重叠判为共有；仅 Result2 存在为漏检，仅 Result1 存在为潜在 NLR。
+- 共有、漏检和潜在位点均按唯一位点多对多计数，不得重复计算同一位点。
+- 物理重叠与 family 一致率分开报告。
+- `gene_recall`、`locus_precision` 和 `f1` 仅为兼容历史结果的旧字段，不再作为新评价主结论。

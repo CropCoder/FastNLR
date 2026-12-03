@@ -21,16 +21,20 @@ that in-tree imports and integration tests stay stable.
 ## Usage
 
 ```bash
-fastnlr -i genome.fasta -o results
-fastnlr -i genome.fasta -o results -t 8
-fastnlr -i genome.fasta -o results --checkpoint ckpt/ --flexible-seed 3
+fastnlr -i genome.fasta -o results --plant-class dicot
+fastnlr -i genome.fasta -o results --plant-class dicot -t 8
+fastnlr -i genome.fasta -o results --plant-class dicot --checkpoint ckpt/
 fastnlr -i genome.fasta --gff annotation.gff3 -o annotation_results
 ```
 
 `-i` and `-o` are required; the built-in motif profiles are used unless `-x` / `-y` are given.
-With `--gff`, `-i` remains a genome FASTA and the annotation is used to translate CDS.
-Text protein FASTA input is not supported.
+DNA mode requires `--plant-class monocot|dicot`. With `--gff`, `-i` remains a genome FASTA
+and the annotation is used to translate CDS.
 Direct protein FASTA input is not supported.
+
+Custom HMMs with a known built-in accession can override that model. New accessions are
+reported as diagnostic domain hits with category `NA`; this release does not provide an
+interface for assigning them to NB-ARC/TIR/CC/LRR classifications.
 
 ### Flag groups
 
@@ -42,6 +46,7 @@ Direct protein FASTA input is not supported.
 | Performance | `-t <threads>`, `-n <fragments per chunk>` (default 1000) |
 | Run control | `--checkpoint <DIR>` |
 | Observability | `--progress <auto\|bar\|simple\|off>`, `--log-level <level>` |
+| Plant preset (genome mode) | `--plant-class <monocot\|dicot>` |
 | Recall (genome mode only) | `--motif-accept-p`, `--motif-prelim-p`, `--relaxed-seed <n>`, `--flexible-seed <n>`, `--require-ploop` |
 | Motif library metadata | `--motif-category <ID=CAT>`, `--seed-combination <IDS>`, `--signature <IDS>` |
 | GFF3 mode | `--gff <GFF3>`, `--hmm <FILE>` (repeatable) |
@@ -65,7 +70,7 @@ Direct protein FASTA input is not supported.
   `has_lrr_any` reports all passed LRR, `has_cterm_lrr` requires LRR after NB-ARC, and
   `complete` means NB-ARC + C-terminal LRR;
   `family` distinguishes TNL / RNL / CNL / NB-only / TIR-only (RPW8 CC is RNL, non-RPW8 CC is
-  CNL); a protein is an NLR candidate when it has NB-ARC, or TIR together with C-terminal LRR.
+  CNL); a protein is an NLR candidate when it has NB-ARC or a passed TIR domain.
 - **PWM and DNA-only flags are rejected** in this mode: `-x`, `-y`, `--motif-accept-p`,
   `--motif-prelim-p`, `--flank`, `--relaxed-seed`,
   `--flexible-seed`, `--require-ploop`, `--signature`, `--seed-combination`, `--checkpoint`,
@@ -126,14 +131,16 @@ are still written out.
 | `assemble` | `AssembleParams::default()` | internal |
 | `motif_accept_p` | `1e-5` | `--motif-accept-p` |
 | `motif_prelim_p` | `1e-4` | `--motif-prelim-p` |
+| `tir_profile` | DNA mode requires an explicit preset | `--plant-class` |
 | `motif_categories` | empty | `--motif-category` |
 | `extra_seeds` / `extra_signatures` | empty | `--seed-combination` / `--signature` |
 | `flexible_seed` | `None` in the library constructor; CLI default is `min_nbarc = 3` | `--flexible-seed` / `--require-ploop`; `--no-flexible-seed` disables it |
 
 ## Outputs
 
-For an input `genome.fasta`, the prefix `genome` is derived by stripping `.fa/.fasta/.fna/.fas`
-and `.gz`, and the following files are written into `-o`:
+For an input `genome.fasta`, the prefix `genome` is derived by stripping `.fa/.fasta/.fna/.fas/.ffn`
+and `.gz`, using the same case-insensitive rule as the desktop app. The following files are written
+into `-o`:
 
 | File | Writer |
 |---|---|
@@ -145,6 +152,7 @@ and `.gz`, and the following files are written into `-o`:
 | `genome.loci.fasta` | `nlr-output` |
 | `genome.stats.tsv` | `nlr-report` |
 | `genome.summary.txt` | this crate |
+| `genome.summary.json` | `nlr-report` |
 
 All outputs are written by default; there is no opt-in flag per format.
 PNG statistics plots are not generated.

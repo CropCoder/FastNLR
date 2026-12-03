@@ -645,7 +645,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
   <div class="wrap nav-inner">
     <a href="#top" class="logo" aria-label="FastNLR home">
       FastNLR
-      <span class="ver">v2.0.1</span>
+      <span class="ver">v2.0.3</span>
     </a>
     <div class="nav-links">
       <div class="nav-group">
@@ -746,7 +746,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
       <div class="hero-meta">
         <div class="m"><b>GPL-3.0</b> License</div>
         <div class="m"><b>Rust 1.85+</b> toolchain</div>
-        <div class="m"><b>bioconda</b> Linux &amp; macOS</div>
+        <div class="m"><b>bioconda</b> Linux CLI</div>
       </div>
     </div>
 
@@ -754,10 +754,10 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
     <div class="term reveal">
       <div class="term-bar">
         <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-        <span class="title">fastnlr 2.0.1 — TAIR12 validation</span>
+        <span class="title">fastnlr 2.0.3 — TAIR12 validation</span>
       </div>
       <div class="term-body">
-        <span class="p">$</span> <span class="cmd">fastnlr -i TAIR12_genomic.fna -o results -t 8</span><br/>
+        <span class="p">$</span> <span class="cmd">fastnlr -i TAIR12_genomic.fna -o results -t 8 --plant-class dicot</span><br/>
         <span class="c"># TAIR12 · 142.5 Mb genome · built-in motifs</span><br/>
         <span class="p">[INFO]</span> flexible seeding · min_nbarc = 3<br/>
         <span class="ok">[OK]</span> 7,918 fragments scanned across 5 chromosomes<br/>
@@ -794,7 +794,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>Windows</h3>
         <span class="platform-meta">x64</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.1/FastNLR_2.0.1_x64-Windows-setup.exe">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/FastNLR_2.0.3_x64-Windows-setup.exe">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -807,7 +807,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>macOS</h3>
         <span class="platform-meta">Apple Silicon</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.1/FastNLR_2.0.1_macos_ARM.dmg">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/FastNLR_2.0.3_macos_ARM.dmg">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -828,7 +828,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>Linux</h3>
         <span class="platform-meta">x86_64</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.1/fastnlr-v2.0.1-x86_64-unknown-linux-gnu.tar.gz">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -853,7 +853,7 @@ conda install <span class="opt">bioconda::fastnlr</span>
 conda install <span class="cmd">-c</span> conda-forge <span class="cmd">-c</span> bioconda <span class="opt">bioconda::fastnlr</span>
 
 <span class="c"># then annotate a genome</span>
-fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result</pre>
+fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result <span class="cmd">--plant-class</span> dicot</pre>
       </div>
 
       <!-- 预编译二进制 -->
@@ -862,13 +862,13 @@ fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> res
         <pre id="code-binary"><span class="c"># Linux x86_64 binaries target glibc 2.17+, so they run on
 # CentOS 7 / RHEL 8 / Debian 11 / Ubuntu 20.04 and newer.</span>
 <span class="c"># Download from Releases, then:</span>
-curl -L -o fastnlr-v2.0.1-x86_64-unknown-linux-gnu.tar.gz \
-  <span class="opt">https://github.com/CropCoder/FastNLR/releases/download/v2.0.1/fastnlr-v2.0.1-x86_64-unknown-linux-gnu.tar.gz</span>
-tar -xzf fastnlr-v2.0.1-x86_64-unknown-linux-gnu.tar.gz
+curl -L -o fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz \
+  <span class="opt">https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz</span>
+tar -xzf fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz
 ./fastnlr --version
 
 <span class="c"># Annotate a genome (prefix-derived subfiles)</span>
-./fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result</pre>
+./fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result <span class="cmd">--plant-class</span> dicot</pre>
       </div>
 
       <!-- 源码构建 -->
@@ -880,7 +880,7 @@ cd FastNLR
 cargo build --release
 
 <span class="c"># binary: target/release/fastnlr</span>
-./target/release/fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result</pre>
+./target/release/fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result <span class="cmd">--plant-class</span> dicot</pre>
       </div>
 
       <p class="wide-copy reveal" style="margin-top: 26px;">
@@ -909,19 +909,19 @@ cargo build --release
     <div class="usage-grid">
       <div class="usage-item reveal">
         <div class="u-label">Basic annotation</div>
-        <code>fastnlr -i genome.fasta -o results</code>
+        <code>fastnlr -i genome.fasta -o results --plant-class dicot</code>
       </div>
       <div class="usage-item reveal">
         <div class="u-label">Multithreading</div>
-        <code>fastnlr -i genome.fasta -o results -t 8</code>
+        <code>fastnlr -i genome.fasta -o results -t 8 --plant-class dicot</code>
       </div>
       <div class="usage-item reveal">
         <div class="u-label">Flexible seeding (on by default)</div>
-        <code>fastnlr -i genome.fasta -o results --no-flexible-seed  # opt out</code>
+        <code>fastnlr -i genome.fasta -o results --plant-class dicot --no-flexible-seed  # opt out</code>
       </div>
       <div class="usage-item reveal">
         <div class="u-label">Custom motif config</div>
-        <code>fastnlr -i genome.fasta -x custom_mot.txt -y custom_store.txt -o results</code>
+        <code>fastnlr -i genome.fasta -x custom_mot.txt -y custom_store.txt -o results --plant-class dicot</code>
       </div>
       <div class="usage-item reveal">
         <div class="u-label">Extended RNL / TIR library</div>
@@ -1001,7 +1001,8 @@ cargo build --release
     <div class="center reveal" style="margin-top: 54px;">
       <h3 class="h3">Output formats</h3>
       <p class="lead">Files are written into <code>-o</code> by default and prefixed by the input genome
-        filename after removing <code>.fa</code>, <code>.fasta</code>, <code>.fna</code> or <code>.gz</code>.</p>
+        filename after removing <code>.fa</code>, <code>.fasta</code>, <code>.fna</code>,
+        <code>.fas</code>, <code>.ffn</code> or <code>.gz</code>.</p>
     </div>
 
     <div class="output-groups reveal">
@@ -1019,12 +1020,12 @@ cargo build --release
           <div class="output-card"><code>&lt;prefix&gt;.loci.fasta</code><p>Locus sequences with flanking bases and strand-aware orientation.</p></div>
           <div class="output-card"><code>&lt;prefix&gt;.stats.tsv</code><p>Global, per-chromosome and per-motif statistics.</p></div>
           <div class="output-card"><code>&lt;prefix&gt;.summary.txt</code><p>Human-readable counts, class breakdown and output inventory.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.summary.json</code><p>Machine-readable results for GUIs, web services and R reporting.</p></div>
+          <div class="output-card"><code>&lt;prefix&gt;.summary.json</code><p>Machine-readable results for the desktop app and R reporting.</p></div>
         </div>
         <details class="output-snippet">
           <summary>Show GFF2 header example</summary>
           <pre>##gff-version 2
-##source-version FastNLR V2.0.1
+##source-version FastNLR V2.0.3
 ##date 2026-11-09 14:53:40
 ##Type DNA</pre>
         </details>
@@ -1166,6 +1167,7 @@ cargo build --release
       <pre id="code-extlib"><span class="c"># enable the extended library (declares categories, seeds and signatures)</span>
 source <span class="opt">data/motif_library_rnl_tir/flags.sh</span>
 fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> out \
+  <span class="cmd">--plant-class</span> dicot \
   <span class="cmd">-x</span> <span class="opt">data/motif_library_rnl_tir/mot.txt</span> \
   <span class="cmd">-y</span> <span class="opt">data/motif_library_rnl_tir/store.txt</span> \
   --motif-category <span class="opt">"$TIS_MOTIF_CATEGORY"</span> \
@@ -1339,7 +1341,15 @@ fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> out
       <div class="tl-item major reveal">
         <span class="tl-dot"></span>
         <div class="tl-head">
-          <span class="tl-version">v2.0.1</span>
+          <span class="tl-version">v2.0.3</span>
+          <span class="tl-date">2026-12-03</span>
+        </div>
+        <p class="tl-desc">Finalize the Linux CLI and Windows/macOS desktop release, require explicit plant class for DNA mode, restore TIR-only desktop results, tighten ordered-domain classification, and remove the Web service module.</p>
+      </div>
+      <div class="tl-item major reveal">
+        <span class="tl-dot"></span>
+        <div class="tl-head">
+          <span class="tl-version">v2.0.2</span>
           <span class="tl-date">2026-11-19</span>
         </div>
         <p class="tl-desc">Strict FASTA validation now rejects duplicate identifiers, empty records and invalid sequence bytes consistently across plain, gzip and memory-mapped inputs. Lowercase soft-masked DNA translates identically to uppercase sequence, and release metadata is synchronized across the CLI, desktop app, installers and documentation.</p>

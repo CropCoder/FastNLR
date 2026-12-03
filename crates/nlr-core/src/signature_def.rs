@@ -238,7 +238,7 @@ impl Default for FlexibleSeedConfig {
 ///
 /// 内置表都是编译期常量；额外类别（外部 motif 库用）放在 HashMap 里，因此本结构不再是零大小、
 /// 也不再是 Copy——需要多处使用时 clone。
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct AnnotatorSignatureDefinition {
     /// 内置表之外的 motif 类别（外部库可用命令行声明，例如 25=TIR）。
     extra_categories: std::collections::HashMap<MotifId, DomainCategory>,
@@ -253,6 +253,12 @@ pub struct AnnotatorSignatureDefinition {
 /// Number of default motifs. Ids above this value are treated as library-specific motifs;
 /// their categories default to `NA` and can be declared via `with_extra_categories()`.
 pub const BUILTIN_MOTIF_COUNT: MotifId = 23;
+
+impl Default for AnnotatorSignatureDefinition {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl AnnotatorSignatureDefinition {
     pub fn new() -> Self {
@@ -477,6 +483,94 @@ pub const DNA_REPEAT_MIN_BLOCK: usize = 2;
 /// 因此单个命中即可成立，不做额外门槛（否则 RPP2A 的串联 TIR 会被误丢）。
 pub const PROTEIN_REPEAT_MIN_BLOCK: usize = 1;
 
+/// One contiguous non-linker domain block in an ordered domain sequence.
+///
+/// `start..end` are indices into the original category/score arrays. The DNA and
+/// protein consumers both use this representation so N-terminal selection and
+/// RNL/CNL family classification cannot drift apart.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DomainBlock {
+    pub category: DomainCategory,
+    pub start: usize,
+    pub end: usize,
+    pub size: usize,
+    pub score: f64,
+}
+
+/// Build ordered non-linker domain blocks while retaining original array indices.
+pub fn ordered_domain_blocks(cats: &[DomainCategory], scores: Option<&[f64]>) -> Vec<DomainBlock> {
+    let score_at = |i: usize| {
+        scores
+            .and_then(|s| s.get(i))
+            .copied()
+            .unwrap_or(f64::NEG_INFINITY)
+    };
+
+    let mut blocks: Vec<DomainBlock> = Vec::new();
+    for (i, &category) in cats.iter().enumerate() {
+        if matches!(category, DomainCategory::Na | DomainCategory::Linker) {
+            continue;
+        }
+        let score = score_at(i);
+        match blocks.last_mut() {
+            Some(last) if last.category == category => {
+                last.end = i + 1;
+                last.size += 1;
+                last.score = last.score.max(score);
+            }
+            _ => blocks.push(DomainBlock {
+                category,
+                start: i,
+                end: i + 1,
+                size: 1,
+                score,
+            }),
+        }
+    }
+    blocks
+}
+
+/// Select the canonical N-terminal CC/TIR block.
+///
+/// With an NB-ARC anchor, the selection follows the ordered-domain rules used by
+/// [`canonical_domain_string_with_scores`]. Without NB-ARC, the first CC/TIR block
+/// is used, matching the historical no-anchor behavior.
+pub fn select_nterm_block(cats: &[DomainCategory], scores: Option<&[f64]>) -> Option<DomainBlock> {
+    let blocks = ordered_domain_blocks(cats, scores);
+    let Some(first_nbarc) = blocks
+        .iter()
+        .position(|block| block.category == DomainCategory::Nbarc)
+    else {
+        return blocks
+            .iter()
+            .copied()
+            .find(|block| matches!(block.category, DomainCategory::Cc | DomainCategory::Tir));
+    };
+
+    let candidates: Vec<DomainBlock> = blocks[..first_nbarc]
+        .iter()
+        .copied()
+        .filter(|block| matches!(block.category, DomainCategory::Cc | DomainCategory::Tir))
+        .collect();
+    let mixed = candidates
+        .iter()
+        .any(|block| block.category == DomainCategory::Cc)
+        && candidates
+            .iter()
+            .any(|block| block.category == DomainCategory::Tir);
+
+    if mixed {
+        candidates.into_iter().max_by(|a, b| {
+            a.size
+                .cmp(&b.size)
+                .then_with(|| a.score.total_cmp(&b.score))
+                .then_with(|| a.start.cmp(&b.start))
+        })
+    } else {
+        candidates.last().copied()
+    }
+}
+
 /// 由**有序域类别序列**生成规范结构域串，并返回 N 端结构域类别。
 ///
 /// DNA 模式（motif 序列）与蛋白模式（HMM 命中序列）共用本函数，避免两条通路各写一套
@@ -519,76 +613,29 @@ pub fn canonical_domain_string_with_scores(
     scores: Option<&[f64]>,
     repeat_min_block: usize,
 ) -> (Option<DomainCategory>, String) {
-    let score_at = |i: usize| {
-        scores
-            .and_then(|s| s.get(i))
-            .copied()
-            .unwrap_or(f64::NEG_INFINITY)
-    };
-
     // 1. 折叠成域块（丢掉分隔类），并记录块规模与块内最强证据。
-    let mut blocks: Vec<(DomainCategory, usize, f64)> = Vec::new();
-    for (i, &c) in cats.iter().enumerate() {
-        if c == DomainCategory::Na || c == DomainCategory::Linker {
-            continue;
-        }
-        let sc = score_at(i);
-        match blocks.last_mut() {
-            Some(last) if last.0 == c => {
-                last.1 += 1;
-                if sc > last.2 {
-                    last.2 = sc;
-                }
-            }
-            _ => blocks.push((c, 1, sc)),
-        }
-    }
+    let blocks = ordered_domain_blocks(cats, scores);
     if blocks.is_empty() {
         return (None, String::new());
     }
 
     let is_nterm = |c: DomainCategory| c == DomainCategory::Cc || c == DomainCategory::Tir;
 
-    let Some(first_nbarc) = blocks.iter().position(|b| b.0 == DomainCategory::Nbarc) else {
+    let Some(first_nbarc) = blocks
+        .iter()
+        .position(|block| block.category == DomainCategory::Nbarc)
+    else {
         // 7. 无 NB-ARC：按原样折叠
-        let nterm = blocks.iter().map(|b| b.0).find(|&b| is_nterm(b));
+        let nterm = select_nterm_block(cats, scores).map(|block| block.category);
         let s = blocks
             .iter()
-            .map(|b| b.0.as_str())
+            .map(|block| block.category.as_str())
             .collect::<Vec<_>>()
             .join("-");
         return (nterm, s);
     };
-    // 2. N 端域：若 CC/TIR 同时出现在首个 NB-ARC 之前，生物学上 N 端只能有一个；
-    //    优先规模更大的连续结构块，规模相同再比较块内最强证据，证据仍相同才取更靠近
-    //    NB-ARC 者。该规则修复 TIR 基因内部落入单条 RNL-CC 交叉命中的误判（如 DSC1：
-    //    TIR×3 -> CC×1 -> NB-ARC 应判为 TIR，而不是 CC），同时避免等大小的弱 TIR
-    //    命中压过真实 CC。
-    let nterm_candidates: Vec<(usize, DomainCategory, usize, f64)> = blocks
-        .iter()
-        .take(first_nbarc)
-        .enumerate()
-        .filter(|(_, (cat, _, _))| is_nterm(*cat))
-        .map(|(idx, &(cat, size, sc))| (idx, cat, size, sc))
-        .collect();
-    let mixed_nterm = nterm_candidates
-        .iter()
-        .any(|(_, cat, _, _)| *cat == DomainCategory::Cc)
-        && nterm_candidates
-            .iter()
-            .any(|(_, cat, _, _)| *cat == DomainCategory::Tir);
-    let nterm = if mixed_nterm {
-        nterm_candidates
-            .iter()
-            .max_by(|a, b| {
-                a.2.cmp(&b.2)
-                    .then_with(|| a.3.total_cmp(&b.3))
-                    .then_with(|| a.0.cmp(&b.0))
-            })
-            .map(|(_, cat, _, _)| *cat)
-    } else {
-        nterm_candidates.last().map(|(_, cat, _, _)| *cat)
-    };
+    // 2. N 端域使用共享块选择，保证输出结构与 RNL/CNL 家族判定一致。
+    let nterm = select_nterm_block(cats, scores).map(|block| block.category);
 
     let mut parts: Vec<&'static str> = Vec::new();
     if let Some(nt) = nterm {
@@ -598,14 +645,16 @@ pub fn canonical_domain_string_with_scores(
     //      「后面还跟着 NB-ARC 块」（构成重复单元，如 RPP2A 的 TIR-NBARC-TIR-NBARC-LRR）
     //      且「块规模 ≥ repeat_min_block」时才认定为真实串联重复，否则按噪声丢弃。
     //      末尾孤立的单 motif CC（NB-ARC 之后再无 NB-ARC）会被这一条挡掉。
-    for (k, &(cat, size, _)) in blocks.iter().enumerate().skip(first_nbarc) {
-        if is_nterm(cat) {
-            let followed_by_nbarc = blocks[k + 1..].iter().any(|b| b.0 == DomainCategory::Nbarc);
-            if !followed_by_nbarc || size < repeat_min_block {
+    for (k, block) in blocks.iter().enumerate().skip(first_nbarc) {
+        if is_nterm(block.category) {
+            let followed_by_nbarc = blocks[k + 1..]
+                .iter()
+                .any(|next| next.category == DomainCategory::Nbarc);
+            if !followed_by_nbarc || block.size < repeat_min_block {
                 continue;
             }
         }
-        let s = cat.as_str();
+        let s = block.category.as_str();
         if parts.last() != Some(&s) {
             parts.push(s);
         }

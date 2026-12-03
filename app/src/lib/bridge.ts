@@ -22,7 +22,7 @@ function isTauriRuntime() {
 export async function getRuntimeInfo(): Promise<RuntimeInfo> {
   if (!isTauriRuntime()) {
     return {
-      version: "2.0.1",
+      version: "2.0.3",
       os: "browser",
       arch: "web",
       logicalCpus: navigator.hardwareConcurrency || 1,
@@ -101,13 +101,14 @@ export function toBackendRequest(draft: RunDraft) {
     return {
       inputPath: draft.inputPath,
       outputDir: draft.outputDir,
+      plantClass: draft.plantClass || null,
       threads: draft.threads,
       flank: draft.flank,
       seqsPerThread: draft.seqsPerThread,
       checkpointDir: draft.checkpointDir || null,
       motifAcceptP: Number(draft.motifAcceptP),
       motifPrelimP: Number(draft.motifPrelimP),
-      tirAcceptP: Number(draft.tirAcceptP),
+      tirAcceptP: draft.tirAcceptP.trim() ? Number(draft.tirAcceptP) : null,
       flexibleSeed: draft.flexibleSeed ? Number(draft.flexibleSeed) : null,
       noFlexibleSeed: draft.noFlexibleSeed,
       requirePloop: draft.requirePloop,

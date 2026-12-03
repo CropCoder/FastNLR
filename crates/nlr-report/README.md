@@ -30,7 +30,7 @@ The crate has no I/O of its own: it aggregates data structures and writes to any
 
 | Field | Meaning |
 |---|---|
-| `seq_count` | number of contigs that produced at least one motif |
+| `seq_count` (legacy name) | number of contigs that produced at least one motif |
 | `motif_total` | total accepted motif hits |
 | `nlr_total` | total assembled loci |
 | `nlr_complete` | loci satisfying `is_complete_nlr` (P-loop plus at least one LRR) |
@@ -46,6 +46,7 @@ regardless of the order in which contigs were processed in parallel.
 ```
 #section	key	value
 global	sequence_count	12
+global	motif_sequence_count	10
 global	motif_total	2403
 global	nlr_total	57
 global	nlr_complete	41
@@ -63,6 +64,8 @@ motif	motif_1	61
 
 - The header declares three columns while `chromosome` rows carry five; consumers should key off
   the section name rather than the column count.
+- `motif_sequence_count` is emitted as an explicit alias of `seq_count`; `summary.json` additionally
+  exposes `assembly_sequence_count` for all FASTA records, including contigs without motif hits.
 - `nlr_type_counts` is populated for `nlr-plot` and is not emitted by `write_tsv` in this
   version.
 

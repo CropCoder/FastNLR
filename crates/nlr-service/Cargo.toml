@@ -1,6 +1,6 @@
 [package]
 name = "nlr-service"
-description = "Job lifecycle and shared execution service for FastNLR GUIs and web server"
+description = "Job lifecycle and shared execution service for the FastNLR desktop app"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,5 +9,5 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
-fastnlr = { path = "../nlr-cli", version = "2.0.1" }
+fastnlr = { path = "../nlr-cli", version = "2.0.3" }
 serde = { workspace = true }

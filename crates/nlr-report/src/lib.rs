@@ -82,6 +82,7 @@ pub fn collect(
 pub fn write_tsv<W: Write>(w: &mut W, stats: &RunStats) -> std::io::Result<()> {
     writeln!(w, "#section\tkey\tvalue")?;
     writeln!(w, "global\tsequence_count\t{}", stats.seq_count)?;
+    writeln!(w, "global\tmotif_sequence_count\t{}", stats.seq_count)?;
     writeln!(w, "global\tmotif_total\t{}", stats.motif_total)?;
     writeln!(w, "global\tnlr_total\t{}", stats.nlr_total)?;
     writeln!(w, "global\tnlr_complete\t{}", stats.nlr_complete)?;
@@ -128,13 +129,19 @@ pub struct LocusRecord {
     pub motif_count: usize,
 }
 
-/// 面向 GUI/Web/R 的机器可读汇总（summary.json）。
+/// 面向桌面端/R 的机器可读汇总（summary.json）。
 ///
 /// 由 [`build_summary_report`] 从一次运行的 motif 与位点结果直接构造，
 /// 字段顺序与值均确定，便于下游做 diff 与解析。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SummaryReport {
     pub sequence_count: usize,
+    /// Number of sequences in the assembly, including contigs without motif hits.
+    #[serde(default)]
+    pub assembly_sequence_count: usize,
+    /// Number of sequences that produced at least one accepted motif hit.
+    #[serde(default)]
+    pub motif_sequence_count: usize,
     pub motif_total: usize,
     pub nlr_total: usize,
     /// Complete DNA-mode NLR count.
@@ -223,6 +230,8 @@ pub fn build_summary_report_with_lengths(
 
     SummaryReport {
         sequence_count: per_chromosome.len(),
+        assembly_sequence_count: per_chromosome.len(),
+        motif_sequence_count: stats.seq_count,
         motif_total: stats.motif_total,
         nlr_total: stats.nlr_total,
         nlr_complete: stats.nlr_complete,
@@ -262,9 +271,32 @@ mod tests {
         let report = build_summary_report_with_lengths(&motifs, &[], &def, &lengths);
 
         assert_eq!(report.sequence_count, 1);
+        assert_eq!(report.assembly_sequence_count, 1);
+        assert_eq!(report.motif_sequence_count, 0);
         assert_eq!(report.per_chromosome["chr1"].length, 123_456);
         assert_eq!(report.per_chromosome["chr1"].motifs, 0);
         assert_eq!(report.per_chromosome["chr1"].nlrs, 0);
+    }
+
+    #[test]
+    fn summary_distinguishes_assembly_and_motif_sequence_counts() {
+        let motifs = std::collections::HashMap::from([(
+            "chr1".to_string(),
+            vec![motif(1, 100), motif(6, 300)],
+        )]);
+        let lengths = BTreeMap::from([
+            ("chr1".to_string(), 1_000_u64),
+            ("chr2".to_string(), 2_000_u64),
+        ]);
+        let report = build_summary_report_with_lengths(
+            &motifs,
+            &[],
+            &AnnotatorSignatureDefinition::new(),
+            &lengths,
+        );
+        assert_eq!(report.assembly_sequence_count, 2);
+        assert_eq!(report.motif_sequence_count, 1);
+        assert_eq!(report.sequence_count, 2);
     }
 
     #[test]
@@ -329,6 +361,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(report.nlr_complete, 0);
+        assert_eq!(report.assembly_sequence_count, 0);
+        assert_eq!(report.motif_sequence_count, 0);
         assert_eq!(report.per_chromosome["chr1"].complete_nlrs, 0);
         assert!(!report.loci[0].complete);
     }

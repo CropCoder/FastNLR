@@ -24,14 +24,14 @@ name = "fastnlr-benchmark-classify"
 path = "src/bin/fastnlr_benchmark_classify.rs"
 
 [dependencies]
-nlr-core = { path = "../nlr-core", version = "2.0.1" }
-nlr-config = { path = "../nlr-config", version = "2.0.1" }
-nlr-seq = { path = "../nlr-seq", version = "2.0.1" }
-nlr-scan = { path = "../nlr-scan", version = "2.0.1" }
-nlr-assemble = { path = "../nlr-assemble", version = "2.0.1" }
-nlr-domain = { path = "../nlr-domain", version = "2.0.1" }
-nlr-output = { path = "../nlr-output", version = "2.0.1" }
-nlr-report = { path = "../nlr-report", version = "2.0.1" }
+nlr-core = { path = "../nlr-core", version = "2.0.3" }
+nlr-config = { path = "../nlr-config", version = "2.0.3" }
+nlr-seq = { path = "../nlr-seq", version = "2.0.3" }
+nlr-scan = { path = "../nlr-scan", version = "2.0.3" }
+nlr-assemble = { path = "../nlr-assemble", version = "2.0.3" }
+nlr-domain = { path = "../nlr-domain", version = "2.0.3" }
+nlr-output = { path = "../nlr-output", version = "2.0.3" }
+nlr-report = { path = "../nlr-report", version = "2.0.3" }
 clap = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }

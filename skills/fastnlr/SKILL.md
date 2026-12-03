@@ -13,10 +13,10 @@ FastNLR 是一个高速、自包含的植物 NLR 免疫受体位点注释工具�
 优先使用预编译二进制或 Bioconda，避免不必要的源码编译。
 
 ```bash
-# 方式一：Bioconda（推荐）
+# 方式一：Bioconda（Linux CLI，推荐）
 conda install bioconda::fastnlr
 
-# 方式二：本项目脚本（Linux/macOS）
+# 方式二：本项目脚本（Linux x86_64）
 bash scripts/install_fastnlr.sh
 
 # 方式三：源码编译（需要 Rust 1.85+）
@@ -24,19 +24,19 @@ git clone https://github.com/CropCoder/FastNLR.git
 cd FastNLR && cargo build --release
 ```
 
-Windows 用户可运行 `scripts/install_fastnlr.ps1`，或从 GitHub Releases 下载对应
-`fastnlr-<target>.zip`。
+Windows 与 macOS 用户使用 GitHub Releases 中的桌面安装包。
 
 ## 基因组模式
 
 ```bash
-fastnlr -i genome.fasta -o results -t 8
+fastnlr -i genome.fasta -o results --plant-class dicot -t 8
 ```
 
 常用参数：
 
 - `-i <fasta>`：基因组 FASTA（支持 gzip），必填。
 - `-o <dir>`：输出目录，必填。
+- `--plant-class <monocot|dicot>`：DNA 模式必填，决定 TIR 阈值和 TIR-only 过滤规则。
 - `-t <n>`：线程数。
 - `--checkpoint <dir>`：断点续跑，跳过已完成的扫描。
 - `--motif-accept-p` / `--motif-prelim-p`：放宽可提高对分化 NLR 的召回，但会显著增加耗时。

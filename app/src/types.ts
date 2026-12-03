@@ -74,6 +74,8 @@ export interface ChromosomeStats {
 
 export interface GenomeSummary {
   sequence_count: number;
+  assembly_sequence_count?: number;
+  motif_sequence_count?: number;
   motif_total: number;
   nlr_total: number;
   per_chromosome: Record<string, ChromosomeStats>;
@@ -164,6 +166,7 @@ export interface GenomeDraft {
   mode: "genome";
   inputPath: string;
   outputDir: string;
+  plantClass: "monocot" | "dicot" | "";
   threads: number;
   flank: number;
   seqsPerThread: number;

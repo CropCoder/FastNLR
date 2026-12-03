@@ -5,8 +5,8 @@ mod tests {
     use nlr_core::motif::Motif;
     use nlr_core::motif_list::MotifList;
     use nlr_core::signature_def::{
-        canonical_domain_string_with_scores, AnnotatorSignatureDefinition, DomainCategory,
-        FlexibleSeedConfig,
+        canonical_domain_string_with_scores, select_nterm_block, AnnotatorSignatureDefinition,
+        DomainCategory, FlexibleSeedConfig,
     };
     use nlr_core::strand::Strand;
 
@@ -85,6 +85,33 @@ mod tests {
     }
 
     #[test]
+    fn family_uses_selected_nterm_cc_block_only() {
+        let d = def();
+        // 下游混入一条 RNL CC 命中，不应把 N 端为 Rx_N 型 CC 的 CNL 改成 RNL。
+        let cnl = MotifList::new(
+            "cnl".into(),
+            vec![
+                protein_motif(17, 1, "C", 1e-6),
+                protein_motif(1, 10, "P", 1e-6),
+                protein_motif(11, 20, "L", 1e-6),
+                protein_motif(21, 30, "R", 1e-6),
+            ],
+        );
+        assert_eq!(cnl.family(&d), "CNL");
+
+        // 被选中的 N 端 CC 块是 RNL 型 motif 时才判 RNL。
+        let rnl = MotifList::new(
+            "rnl".into(),
+            vec![
+                protein_motif(21, 1, "R", 1e-6),
+                protein_motif(1, 10, "P", 1e-6),
+                protein_motif(11, 20, "L", 1e-6),
+            ],
+        );
+        assert_eq!(rnl.family(&d), "RNL");
+    }
+
+    #[test]
     fn nbarc_order_matches_java() {
         let d = def();
         assert_eq!(d.nbarc_motif_order(), vec![1, 6, 4, 5, 10, 3, 12, 2]);
@@ -159,6 +186,23 @@ mod tests {
             canonical_domain_string_with_scores(&cats, Some(&[5.0, 10.0, f64::NEG_INFINITY]), 2);
         assert_eq!(nterm, Some(DomainCategory::Tir));
         assert_eq!(class, "TIR-NBARC");
+    }
+
+    #[test]
+    fn nterm_selection_preserves_lrr_domain_boundaries() {
+        let cats = [
+            DomainCategory::Cc,
+            DomainCategory::Lrr,
+            DomainCategory::Cc,
+            DomainCategory::Nbarc,
+        ];
+        let scores = [10.0, 5.0, 20.0, 30.0];
+        let selected = select_nterm_block(&cats, Some(&scores)).expect("must select a CC block");
+        assert_eq!(selected.category, DomainCategory::Cc);
+        assert_eq!((selected.start, selected.end), (2, 3));
+
+        let (_, class) = canonical_domain_string_with_scores(&cats, Some(&scores), 1);
+        assert_eq!(class, "CC-NBARC");
     }
 
     #[test]

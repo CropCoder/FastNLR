@@ -64,6 +64,8 @@ struct GenomeJobRequest {
     input_path: String,
     output_dir: String,
     #[serde(default)]
+    plant_class: Option<String>,
+    #[serde(default)]
     threads: Option<usize>,
     #[serde(default)]
     flank: Option<u64>,
@@ -241,7 +243,7 @@ fn inspect_input(path: String, mode: InputMode) -> Result<InputInfo, String> {
         .to_string();
     Ok(InputInfo {
         path: path.clone(),
-        prefix: derive_prefix(&path),
+        prefix: fastnlr::derive_genome_prefix(Path::new(&path)),
         name,
         size_bytes: metadata.len(),
         compressed: path.to_ascii_lowercase().ends_with(".gz"),
@@ -312,6 +314,13 @@ fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
         optional_path(request.mot_file),
         optional_path(request.store_file),
     );
+    let plant_class = request
+        .plant_class
+        .as_deref()
+        .ok_or_else(|| "plantClass is required in genome mode".to_string())?;
+    let profile = fastnlr::TirProfile::parse(plant_class)
+        .map_err(|error| format!("invalid plantClass: {error}"))?;
+    config.tir_profile = profile;
     if let Some(threads) = request.threads {
         config.threads = threads;
     }
@@ -324,9 +333,9 @@ fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
     if let Some(value) = request.motif_prelim_p {
         config.motif_prelim_p = value;
     }
-    if let Some(value) = request.tir_accept_p {
-        config.tir_accept_p = value;
-    }
+    config.tir_accept_p = request
+        .tir_accept_p
+        .unwrap_or_else(|| profile.tir_accept_p());
     config.checkpoint_dir = optional_path(request.checkpoint_dir);
     config.assemble.relaxed_seed_min_nbarc = request.relaxed_seed;
     config.flexible_seed = nlr_cli::resolve_flexible_seed(
@@ -337,7 +346,7 @@ fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
     config.locus_filter = if request.keep_partial_loci {
         None
     } else {
-        Some(nlr_cli::LocusFilterConfig::high_precision_default())
+        Some(profile.locus_filter())
     };
     config.motif_categories = request.motif_categories;
     config.extra_seeds = request.extra_seeds;
@@ -349,7 +358,7 @@ fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
     fs::create_dir_all(&output_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
 
     Ok(GenomeJob {
-        prefix: derive_prefix(&request.input_path),
+        prefix: fastnlr::derive_genome_prefix(Path::new(&request.input_path)),
         config,
         output_dir,
         flank: request.flank.unwrap_or(2000),
@@ -386,7 +395,7 @@ fn build_annotation_job(request: AnnotationJobRequest) -> Result<AnnotationJob, 
     fs::create_dir_all(&output_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
 
     Ok(AnnotationJob {
-        prefix: derive_prefix(&request.input_path),
+        prefix: fastnlr::derive_genome_prefix(Path::new(&request.input_path)),
         config,
         output_dir,
     })
@@ -550,7 +559,7 @@ fn parse_annotation_records(path: &Path) -> Result<Vec<AnnotationRecordView>, St
             has_lrr_any,
             has_cterm_lrr,
             complete,
-            is_nlr: has_nbarc || (has_tir && has_cterm_lrr),
+            is_nlr: has_nbarc || has_tir,
             domain_count: parse_usize(
                 columns[if columns.len() == 26 { 20 } else { 18 }],
                 path,
@@ -694,33 +703,6 @@ fn validate_gff(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn derive_prefix(input: &str) -> String {
-    let filename = input
-        .rsplit(['/', '\\'])
-        .next()
-        .filter(|name| !name.is_empty())
-        .unwrap_or("genome");
-    let uncompressed = if filename.to_ascii_lowercase().ends_with(".gz") {
-        &filename[..filename.len() - 3]
-    } else {
-        filename
-    };
-    let path = Path::new(uncompressed);
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if matches!(extension.as_str(), "fa" | "fasta" | "fna" | "fas" | "ffn") {
-        path.file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or("genome")
-            .to_string()
-    } else {
-        uncompressed.to_string()
-    }
-}
-
 fn optional_path(value: Option<String>) -> Option<PathBuf> {
     value.and_then(|value| {
         let trimmed = value.trim();
@@ -784,6 +766,7 @@ mod tests {
         GenomeJobRequest {
             input_path: input.display().to_string(),
             output_dir: output.display().to_string(),
+            plant_class: Some("dicot".to_string()),
             threads: Some(2),
             flank: Some(2000),
             seqs_per_thread: Some(100),
@@ -806,9 +789,18 @@ mod tests {
 
     #[test]
     fn derives_prefix_for_plain_and_gzip_fasta() {
-        assert_eq!(derive_prefix("/tmp/genome.fa"), "genome");
-        assert_eq!(derive_prefix("/tmp/genome.fasta.gz"), "genome");
-        assert_eq!(derive_prefix("C:\\data\\genome.ffn"), "genome");
+        assert_eq!(
+            fastnlr::derive_genome_prefix(Path::new("/tmp/genome.fa")),
+            "genome"
+        );
+        assert_eq!(
+            fastnlr::derive_genome_prefix(Path::new("/tmp/genome.FASTA.GZ")),
+            "genome"
+        );
+        assert_eq!(
+            fastnlr::derive_genome_prefix(Path::new("C:\\data\\genome.ffn")),
+            "genome"
+        );
     }
 
     #[test]
@@ -828,6 +820,26 @@ mod tests {
         let error = build_genome_job(request).unwrap_err();
         assert!(error.contains("requires disabling flexible seeding"));
         assert!(!output.exists());
+    }
+
+    #[test]
+    fn plant_class_controls_profile_threshold_and_filter() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let input = tmp.path().join("genome.fa");
+        fs::write(&input, ">chr1\nATGATGATG\n").unwrap();
+        let output = tmp.path().join("results");
+
+        let mut request = genome_request(&input, &output);
+        request.plant_class = Some("monocot".to_string());
+        request.tir_accept_p = None;
+        let job = build_genome_job(request).unwrap();
+        assert_eq!(job.config.tir_profile, fastnlr::TirProfile::Monocot);
+        assert_eq!(job.config.tir_accept_p, 1e-6);
+        assert_eq!(job.config.locus_filter.unwrap().min_tir_span, 100);
+
+        let mut request = genome_request(&input, &output);
+        request.plant_class = None;
+        assert!(build_genome_job(request).is_err());
     }
 
     #[test]
@@ -903,13 +915,17 @@ mod tests {
                 "PF00931:5-20\t0\tfalse\t0\ttrue\n",
                 "g2\tname\tprotein_coding\tt2\t\tchr1\t200\t300\t+\t1\t90\t30\t",
                 "Other\tOther\tNone\tfalse\tfalse\tfalse\tfalse\tfalse\t0\t\t",
-                "0\tfalse\t0\ttrue\n"
+                "0\tfalse\t0\ttrue\n",
+                "g3\tname\tprotein_coding\tt3\t\tchr1\t400\t500\t+\t1\t90\t30\t",
+                "TIR\tTIR-only\tTIR\tfalse\ttrue\tfalse\tfalse\tfalse\t1\t",
+                "PF01582:5-30\t0\tfalse\t0\ttrue\n"
             ),
         )
         .unwrap();
         let records = parse_annotation_records(&path).unwrap();
-        assert_eq!(records.len(), 2);
+        assert_eq!(records.len(), 3);
         assert!(records[0].is_nlr);
         assert!(!records[1].is_nlr);
+        assert!(records[2].is_nlr);
     }
 }

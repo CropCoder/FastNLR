@@ -1,6 +1,7 @@
 # 用"外部库"方式加载我们的 RNL/TIR motif 库时需要的命令行声明
 # （配合上游 FastNLR 的新参数：--motif-category / --seed-combination / --signature）
-# 用法：fastnlr -i genome.fa -p out -x motif_full.mot.txt -y motif_full.store.txt \
+# 用法：fastnlr -i genome.fa -o out --plant-class dicot \
+#       -x motif_full.mot.txt -y motif_full.store.txt \
 #       --motif-category "$TIS_MOTIF_CATEGORY" --seed-combination "$TIS_SEED_COMBINATION" \
 #       --signature "$TIS_SIGNATURE"
 export FASTNLR_MOT=results_t2t/fastnlr_patch/motif_full.mot.txt

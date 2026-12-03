@@ -1,4 +1,4 @@
-//! nlr-service — 供桌面版 / Web 服务复用的作业执行层。
+//! nlr-service — 供桌面版复用的作业执行层。
 //!
 //! 提供统一的作业生命周期：提交、查询进度、取消与结果收集。内部在独立线程中调用
 //! `nlr_cli` 的 `run_tracked` / `run_annotation_tracked`，不复制扫描与组装逻辑。

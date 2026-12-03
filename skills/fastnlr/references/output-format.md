@@ -29,7 +29,16 @@ GFF3 模式使用 HMM-only 分类。`domains.tsv` 的 `source` 固定为 `hmm`�
 - `class`：按真实坐标生成的结构域串，NB-ARC 前的 LRR 不进入 `class`；
 - `family`：TNL、CNL、RNL、NB-only 或 TIR-only，不代表完整性。
 
-`summary.json` 顶层字段：`sequence_count`、`motif_total`、`nlr_total`、`nlr_complete`、
-`per_chromosome`、`motif_counts`、`nlr_type_counts`、`nlr_family_counts`、`loci`。
+`summary.json` 顶层字段：`sequence_count`、`assembly_sequence_count`、
+`motif_sequence_count`、`motif_total`、`nlr_total`、`nlr_complete`、`per_chromosome`、
+`motif_counts`、`nlr_type_counts`、`nlr_family_counts`、`loci`。其中 `sequence_count`
+与 `assembly_sequence_count` 表示全部 FASTA 序列，`motif_sequence_count` 仅表示至少
+产生一个 motif 的序列。
 `loci` 每项含 `name`、`seq`、`start`、`end`、`strand`、`class`、`family`、`complete`、
-`has_stop`、`motif_count`；坐标为零基闭区间。
+`has_stop`、`motif_count`；坐标为零基半开区间。
+
+坐标约定：`.nlr.txt`、BED 和 `summary.json.loci` 使用 0-based half-open；GFF/GFF3 使用
+1-based closed；`.loci.fasta` 头部记录实际切片所用的 0-based half-open 区间。
+
+GFF3 模式的自定义 HMM 新 accession 当前只作为诊断命中输出，类别为 `NA`，不参与
+NLR 结构域分类；需要参与分类的模型应复用内置 accession。

@@ -46,6 +46,7 @@ interface FormValues {
   inputPath: string;
   gffPath: string;
   outputDir: string;
+  plantClass: "monocot" | "dicot" | "";
   threads: number;
   flank: number;
   seqsPerThread: number;
@@ -75,18 +76,28 @@ const probability = z
     return Number.isFinite(parsed) && parsed > 0 && parsed <= 1;
   }, "Enter a probability greater than 0 and no more than 1");
 
+const optionalProbability = z
+  .string()
+  .trim()
+  .refine((value) => {
+    if (value === "") return true;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 && parsed <= 1;
+  }, "Enter a probability greater than 0 and no more than 1, or leave blank");
+
 const formSchema = z
   .object({
     inputPath: z.string().min(1, "Select a genome FASTA"),
     gffPath: z.string(),
     outputDir: z.string().min(1, "Select an output directory"),
+    plantClass: z.enum(["", "monocot", "dicot"]),
     threads: z.number().int().min(1).max(512),
     flank: z.number().int().min(0).max(1_000_000),
     seqsPerThread: z.number().int().min(1),
     checkpointDir: z.string(),
     motifAcceptP: probability,
     motifPrelimP: probability,
-    tirAcceptP: probability,
+    tirAcceptP: optionalProbability,
     flexibleSeed: z.string(),
     noFlexibleSeed: z.boolean(),
     requirePloop: z.boolean(),
@@ -101,6 +112,13 @@ const formSchema = z
     hmmFiles: z.array(z.string()),
   })
   .superRefine((values, context) => {
+    if (!values.gffPath.trim() && !values.plantClass) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["plantClass"],
+        message: "Select the plant class for six-frame genome annotation",
+      });
+    }
     if (Number(values.motifPrelimP) < Number(values.motifAcceptP)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
@@ -122,13 +140,14 @@ function baseDefaults(): FormValues {
     inputPath: "",
     gffPath: "",
     outputDir: "",
+    plantClass: "",
     threads: 1,
     flank: 2000,
     seqsPerThread: 1000,
     checkpointDir: "",
     motifAcceptP: "0.00001",
     motifPrelimP: "0.0001",
-    tirAcceptP: "0.0000001",
+    tirAcceptP: "",
     flexibleSeed: "3",
     noFlexibleSeed: false,
     requirePloop: false,
@@ -160,6 +179,7 @@ function draftToForm(draft: RunDraft): FormValues {
   return {
     ...defaults,
     ...draft,
+    plantClass: draft.plantClass ?? "",
   };
 }
 
@@ -180,6 +200,7 @@ function formToDraft(values: FormValues): RunDraft {
     mode: "genome",
     inputPath: values.inputPath,
     outputDir: values.outputDir,
+    plantClass: values.plantClass,
     threads: values.threads,
     flank: values.flank,
     seqsPerThread: values.seqsPerThread,
@@ -485,6 +506,21 @@ export function NewRunPage() {
               {errors.outputDir ? <p className="field-error">{errors.outputDir.message}</p> : null}
             </div>
 
+            {mode === "genome" ? (
+              <div className="field">
+                <label htmlFor="plant-class">Plant class</label>
+                <select id="plant-class" {...register("plantClass")}>
+                  <option value="">Select monocot or dicot</option>
+                  <option value="monocot">Monocot</option>
+                  <option value="dicot">Dicot</option>
+                </select>
+                <small>Required for DNA mode; controls TIR thresholds and TIR-only filtering.</small>
+                {errors.plantClass ? (
+                  <p className="field-error">{errors.plantClass.message}</p>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="field">
               <label htmlFor="threads">
                 Threads
@@ -570,7 +606,7 @@ export function NewRunPage() {
                     </Field>
                     <Field
                       label="TIR accept p"
-                      hint="TIR motifs use this stricter threshold to reduce weak domain calls."
+                      hint="Optional override. Leave blank to use the selected plant-class preset."
                       error={errors.tirAcceptP?.message}
                     >
                       <input {...register("tirAcceptP")} />

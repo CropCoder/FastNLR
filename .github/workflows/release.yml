@@ -42,12 +42,6 @@ jobs:
           - target: x86_64-unknown-linux-gnu.2.17
             os: ubuntu-latest
             build-tool: cargo-zigbuild
-          - target: x86_64-pc-windows-msvc
-            os: windows-latest
-            build-tool: cargo
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            build-tool: cargo
 
     steps:
       - uses: actions/checkout@v4
@@ -61,17 +55,6 @@ jobs:
           zip: windows
           build-tool: ${{ matrix.build-tool }}
           # checksum: sha256
-
-      # 暂停发布 fastnlr-server（需要时取消注释即可恢复）
-      # - uses: taiki-e/upload-rust-binary-action@v1
-      #   with:
-      #     bin: fastnlr-server
-      #     target: ${{ matrix.target }}
-      #     archive: $bin-$tag-$target
-      #     tar: unix
-      #     zip: windows
-      #     build-tool: ${{ matrix.build-tool }}
-      #     checksum: sha256
 
   gui-windows:
     name: Windows GUI NSIS

@@ -243,6 +243,23 @@ fn classification_rules() {
     assert_eq!(a.nterm, "TIR");
     assert!(a.is_nlr);
 
+    // TIR-only 无 LRR 也应视为候选：单子叶保守 TIR-only 蛋白常无 LRR。
+    let a = classify(&[mk(DomainCategory::Tir, 30, 200, true)]);
+    assert_eq!(a.class, "TIR");
+    assert_eq!(a.family, "TIR-only");
+    assert_eq!(a.nterm, "TIR");
+    assert!(a.is_nlr);
+
+    // NB-ARC 之后出现的 TIR 命中不应把 CNL 改成 TNL。
+    let hits = vec![
+        with_acc("PF18052", DomainCategory::Cc, 10, 100),
+        with_acc("PF00931", DomainCategory::Nbarc, 150, 350),
+        with_acc("PF01582", DomainCategory::Tir, 400, 500),
+    ];
+    let a = classify(&hits);
+    assert_eq!(a.class, "CC-NBARC");
+    assert_eq!(a.family, "CNL");
+
     // 无域
     let a = classify(&[]);
     assert_eq!(a.class, "");
@@ -275,6 +292,31 @@ fn classification_rules() {
     assert_eq!(a.class, "CC-NBARC");
     assert_eq!(a.family, "CNL");
     assert!(a.has_lrr_any);
+    assert!(!a.has_cterm_lrr);
+    assert!(!a.complete);
+
+    // LRR separates a more distant RPW8 block from the Rx_N block selected as
+    // N-terminal evidence. The selected Rx_N block must keep this protein CNL.
+    let hits = vec![
+        with_acc("PF05659", DomainCategory::Cc, 1, 40),
+        with_acc("PF00560", DomainCategory::Lrr, 50, 80),
+        with_acc("PF18052", DomainCategory::Cc, 90, 130),
+        with_acc("PF00931", DomainCategory::Nbarc, 150, 350),
+    ];
+    let a = classify(&hits);
+    assert_eq!(a.class, "CC-NBARC");
+    assert_eq!(a.family, "CNL");
+
+    // A later LRR that is still contained in an overlapping NB-ARC interval is
+    // not C-terminal evidence.
+    let hits = vec![
+        with_acc("PF00931", DomainCategory::Nbarc, 1, 100),
+        with_acc("PF00560", DomainCategory::Lrr, 50, 60),
+        with_acc("PF00931", DomainCategory::Nbarc, 70, 300),
+        with_acc("PF13855", DomainCategory::Lrr, 250, 270),
+    ];
+    let a = classify(&hits);
+    assert_eq!(a.class, "NBARC-LRR-NBARC-LRR");
     assert!(!a.has_cterm_lrr);
     assert!(!a.complete);
 }

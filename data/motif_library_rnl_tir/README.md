@@ -21,6 +21,7 @@ source data/motif_library_rnl_tir/flags.sh
 fastnlr \
   -i genome.fasta \
   -o out \
+  --plant-class dicot \
   -x data/motif_library_rnl_tir/mot.txt \
   -y data/motif_library_rnl_tir/store.txt \
   --motif-category "$TIS_MOTIF_CATEGORY" \
@@ -28,8 +29,8 @@ fastnlr \
   --signature "$TIS_SIGNATURE"
 ```
 
-`flags.sh` 提供 21–28 号 motif 的类别、seed combination 和 signature。新增 motif 必须与这三组
-声明一起使用，否则可能无法通过候选区域预过滤或进入播种阶段。
+`flags.sh` 提供 21–28 号 motif 的类别、seed combination 与 signature。新增 motif 必须与
+这些声明一起使用，否则可能无法通过候选区域预过滤或进入播种阶段。
 
 CLI 默认开启柔性播种，本扩展库与其兼容。需要严格精确组合基线时，可额外加入
 `--no-flexible-seed`。
@@ -123,6 +124,7 @@ motif 24 是加进 NRC 序列后新挖出来的、**NRC 专属**的那个：它�
 # 启用扩展库
 source data/motif_library_rnl_tir/flags.sh
 fastnlr -i genome.fasta -o out \
+  --plant-class dicot \
   -x data/motif_library_rnl_tir/mot.txt \
   -y data/motif_library_rnl_tir/store.txt \
   --motif-category "$TIS_MOTIF_CATEGORY" \
@@ -130,7 +132,7 @@ fastnlr -i genome.fasta -o out \
   --signature "$TIS_SIGNATURE"
 
 # 回退到内置库：不传 -x/-y 和扩展库声明即可
-fastnlr -i genome.fasta -o out
+fastnlr -i genome.fasta -o out --plant-class dicot
 ```
 
 ## 与其他召回参数的关系

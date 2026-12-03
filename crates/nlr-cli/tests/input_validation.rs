@@ -15,6 +15,8 @@ fn cli_rejects_duplicate_fasta_ids_without_writing_results() {
         .args([
             "-i",
             fasta.to_str().unwrap(),
+            "--plant-class",
+            "dicot",
             "-o",
             output_dir.to_str().unwrap(),
             "-t",

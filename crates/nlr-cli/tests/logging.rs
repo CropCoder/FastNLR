@@ -17,8 +17,10 @@ fn tiny_input() -> (tempfile::TempDir, String, String) {
 
 /// 运行 fastnlr 并返回 stdout（日志默认写 stdout）。
 fn run(args: &[&str]) -> (bool, String) {
+    let mut full_args = vec!["--plant-class", "dicot"];
+    full_args.extend_from_slice(args);
     let output = Command::new(env!("CARGO_BIN_EXE_fastnlr"))
-        .args(args)
+        .args(&full_args)
         .output()
         .unwrap();
     (
@@ -147,7 +149,14 @@ fn conflicting_seeding_flags_are_rejected() {
         ),
     ];
     for (extra, expect) in cases {
-        let mut args = vec!["-i", fasta.as_str(), "-o", out.as_str()];
+        let mut args = vec![
+            "-i",
+            fasta.as_str(),
+            "--plant-class",
+            "dicot",
+            "-o",
+            out.as_str(),
+        ];
         args.extend_from_slice(extra);
         let output = Command::new(env!("CARGO_BIN_EXE_fastnlr"))
             .args(&args)
@@ -190,7 +199,14 @@ fn malformed_runtime_rules_and_thresholds_are_rejected() {
         (&["-n", "0"], "must be greater than 0"),
     ];
     for (extra, expected) in cases {
-        let mut args = vec!["-i", fasta.as_str(), "-o", out.as_str()];
+        let mut args = vec![
+            "-i",
+            fasta.as_str(),
+            "--plant-class",
+            "dicot",
+            "-o",
+            out.as_str(),
+        ];
         args.extend_from_slice(extra);
         let output = Command::new(env!("CARGO_BIN_EXE_fastnlr"))
             .args(&args)

@@ -11,7 +11,6 @@ after NB-ARC.
 
 - Windows 10/11 x64: NSIS installer.
 - macOS 12+ Apple Silicon: DMG installer.
-- Linux: development and CI compile target only; the published Linux artifact is the CLI.
 
 The current unsigned builds are intended for evaluation. Public warning-free distribution requires
 Windows code signing and Apple Developer ID signing plus notarization.
@@ -22,12 +21,6 @@ Windows code signing and Apple Developer ID signing plus notarization.
 - Rust 1.90+
 - Windows: WebView2
 - macOS: Xcode command-line tools
-- Ubuntu/Debian:
-
-```bash
-sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev \
-  patchelf libdbus-1-dev pkg-config
-```
 
 ## Development
 
@@ -66,6 +59,9 @@ npm run tauri build -- --target aarch64-apple-darwin --bundles dmg
 
 Tagged releases are built by `.github/workflows/release.yml`. Branch and pull-request artifacts
 are produced by `.github/workflows/desktop-ci.yml`.
+
+DNA-mode jobs require an explicit monocot/dicot selection. The desktop app uses that choice
+for both the TIR significance threshold and TIR-only locus filtering.
 
 ## Signing credentials
 

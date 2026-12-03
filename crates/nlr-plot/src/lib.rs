@@ -27,6 +27,14 @@ fn ensure_font_registered() {
     });
 }
 
+fn truncate_label(name: &str, max_chars: usize) -> String {
+    if name.chars().count() > max_chars {
+        format!("{}...", name.chars().take(max_chars).collect::<String>())
+    } else {
+        name.to_string()
+    }
+}
+
 /// motif 命中计数柱状图。
 pub fn plot_motif_counts(path: &Path, stats: &RunStats) -> Result<(), Box<dyn std::error::Error>> {
     ensure_font_registered();
@@ -121,11 +129,7 @@ pub fn plot_chromosome_nlrs(
             };
             if idx < names.len() {
                 let name = names[idx].as_str();
-                if name.len() > 14 {
-                    format!("{}...", &name[..14])
-                } else {
-                    name.to_string()
-                }
+                truncate_label(name, 14)
             } else {
                 String::new()
             }
@@ -219,4 +223,15 @@ pub fn plot_counts(
 
     root.present()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::truncate_label;
+
+    #[test]
+    fn truncates_labels_on_character_boundaries() {
+        assert_eq!(truncate_label("chr1", 14), "chr1");
+        assert_eq!(truncate_label("染色体一二三四五六七八", 4), "染色体一...");
+    }
 }

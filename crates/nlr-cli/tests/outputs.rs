@@ -53,6 +53,8 @@ fn outputs_have_no_duplicate_bed_blocks() {
         .args([
             "-i",
             fasta.to_str().unwrap(),
+            "--plant-class",
+            "dicot",
             "-o",
             out_dir.to_str().unwrap(),
             "-t",
@@ -135,6 +137,8 @@ fn loci_fasta_streams_every_contig() {
         .args([
             "-i",
             fasta.to_str().unwrap(),
+            "--plant-class",
+            "dicot",
             "-o",
             out_dir.to_str().unwrap(),
             "-t",
@@ -175,6 +179,8 @@ fn checkpoint_resume_is_byte_identical() {
     let common = [
         "-i",
         fasta.to_str().unwrap(),
+        "--plant-class",
+        "dicot",
         "-t",
         "2",
         "--progress",
@@ -216,6 +222,8 @@ fn png_plots_are_not_generated() {
         .args([
             "-i",
             fasta.to_str().unwrap(),
+            "--plant-class",
+            "dicot",
             "-o",
             out_dir.to_str().unwrap(),
             "-t",
@@ -267,6 +275,8 @@ fn summary_json_is_written_and_parseable() {
         .args([
             "-i",
             fasta.to_str().unwrap(),
+            "--plant-class",
+            "dicot",
             "-o",
             out_dir.to_str().unwrap(),
             "-t",

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use clap::Parser;
-use nlr_cli::{run_with_progress, AnnotationConfig, RunConfig};
+use nlr_cli::{derive_genome_prefix, run_with_progress, AnnotationConfig, RunConfig};
 
 /// Valid log-level values (for --log-level validation and hints).
 const VALID_LOG_LEVELS: [&str; 5] = ["trace", "debug", "info", "warn", "error"];
@@ -53,6 +53,7 @@ fn print_no_args_help() {
          --gff GFF3               Optional GFF3 annotation for gene-protein mode\n  \
          -o OUTPUT.DIR            Output directory\n  \
          -t THREADS               Thread count\n  \
+         --plant-class CLASS      Required DNA-mode preset: monocot or dicot\n  \
          --motif-accept-p         Final motif p-value threshold\n  \
          --motif-prelim-p         Motif prefilter p-value threshold\n  \
          --relaxed-seed           Relaxed seeding for divergent NLRs\n\n\
@@ -81,6 +82,7 @@ fn print_no_args_help() {
               --gff GFF3               Optional GFF3 annotation for gene-protein mode\n  \
               -o OUTPUT.DIR            Output directory\n  \
               -t THREADS               Thread count\n  \
+              --plant-class CLASS      Required DNA-mode preset: monocot or dicot\n  \
               --motif-accept-p         Final motif p-value threshold\n  \
               --motif-prelim-p         Motif prefilter p-value threshold\n  \
               --relaxed-seed           Relaxed seeding for divergent NLRs",
@@ -90,15 +92,15 @@ fn print_no_args_help() {
                   and classifies the resulting proteins using ordered HMM domain evidence only.",
     after_long_help = "Examples:\n  \
         # Full default run (writes the complete output set)\n  \
-        fastnlr -i genome.fasta -o results\n\n  \
+        fastnlr -i genome.fasta -o results --plant-class dicot\n\n  \
   # GFF3-guided protein annotation (no six-frame translation)\n  \
   fastnlr -i genome.fasta --gff annotation.gff3 -o annotation_results\n\n  \
         # Multithreading\n  \
-        fastnlr -i genome.fasta -o results -t 8\n\n  \
+        fastnlr -i genome.fasta -o results --plant-class dicot -t 8\n\n  \
         # Checkpoint resume\n  \
-        fastnlr -i genome.fasta -o results --checkpoint ckpt/\n\n  \
+        fastnlr -i genome.fasta -o results --plant-class dicot --checkpoint ckpt/\n\n  \
         # Explicit mot/store override\n  \
-        fastnlr -i genome.fasta -x custom_mot.txt -y custom_store.txt -o results"
+        fastnlr -i genome.fasta -x custom_mot.txt -y custom_store.txt -o results --plant-class dicot"
 )]
 struct Cli {
     // ===== Input (required) =====
@@ -192,6 +194,15 @@ struct Cli {
     #[arg(long, value_name = "P", help_heading = "NLR recall enhancements")]
     tir_accept_p: Option<f64>,
 
+    /// 植物类型（DNA 模式必选）：monocot 或 dicot。决定 TIR motif 阈值与
+    /// TIR-only 位点过滤参数；--tir-accept-p 仍可覆盖显著性阈值。
+    #[arg(
+        long = "plant-class",
+        value_name = "CLASS",
+        help_heading = "NLR recall enhancements"
+    )]
+    plant_class: Option<String>,
+
     /// Relaxed seeding: treat a consecutive motif run with at least N NB-ARC motifs
     /// as a seed (disabled by default). Recovers NLR/RNL loci whose motif combinations
     /// are not among the built-in exact seed combinations. Mutually exclusive with the
@@ -263,9 +274,15 @@ fn main() {
     config.checkpoint_dir = cli.checkpoint.clone();
     config.motif_accept_p = cli.motif_accept_p.unwrap_or(1e-5);
     config.motif_prelim_p = cli.motif_prelim_p.unwrap_or(1e-4);
-    if let Some(p) = cli.tir_accept_p {
-        config.tir_accept_p = p;
-    }
+    config.tir_profile = nlr_cli::TirProfile::parse(
+        cli.plant_class
+            .as_deref()
+            .expect("--plant-class already validated"),
+    )
+    .expect("--plant-class already validated");
+    config.tir_accept_p = cli
+        .tir_accept_p
+        .unwrap_or_else(|| config.tir_profile.tir_accept_p());
     config.assemble.relaxed_seed_min_nbarc = cli.relaxed_seed;
     // 柔性播种默认开启（min_nbarc = 3）；--no-flexible-seed 可关闭，--flexible-seed N 可调阈值。
     config.flexible_seed =
@@ -273,7 +290,7 @@ fn main() {
     config.locus_filter = if cli.keep_partial_loci {
         None
     } else {
-        Some(nlr_cli::LocusFilterConfig::high_precision_default())
+        Some(config.tir_profile.locus_filter())
     };
     config.motif_categories = cli.motif_categories.clone();
     config.extra_seeds = cli.extra_seeds.clone();
@@ -283,7 +300,7 @@ fn main() {
     print_run_config(&cli, &config);
 
     // 输出前缀：用户输入基因组的文件名（去扩展名）。
-    let prefix = genome_prefix(&cli.input);
+    let prefix = derive_genome_prefix(&cli.input);
 
     // Progress bar with a rough fragment-total estimate.
     let estimated_fragments =
@@ -351,7 +368,7 @@ fn run_annotation_mode(cli: &Cli, start: Instant) {
     config.batch = cli.seqs_per_thread;
     config.hmm_files = cli.hmm.clone();
 
-    let prefix = genome_prefix(&cli.input);
+    let prefix = derive_genome_prefix(&cli.input);
     tracing::info!(
         "GFF3 annotation mode: genome={} | gff={} | built-in HMM library={} ({} models) | extra HMM files={} | threads={} | output={}",
         cli.input.display(),
@@ -554,6 +571,11 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
             return Err("--tir-accept-p must be finite and within (0,1]".to_string());
         }
     }
+    if let Some(plant_class) = &cli.plant_class {
+        if let Err(e) = nlr_cli::TirProfile::parse(plant_class) {
+            return Err(e.to_string());
+        }
+    }
     if matches!(cli.flexible_seed, Some(0)) || matches!(cli.relaxed_seed, Some(0)) {
         return Err("seed min_nbarc values must be >= 1".to_string());
     }
@@ -645,6 +667,9 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
         if cli.tir_accept_p.is_some() {
             conflicts.push("--tir-accept-p");
         }
+        if cli.plant_class.is_some() {
+            conflicts.push("--plant-class");
+        }
         if cli.keep_partial_loci {
             conflicts.push("--keep-partial-loci");
         }
@@ -665,6 +690,9 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
         }
     } else if !cli.hmm.is_empty() {
         return Err("--hmm 只在 --gff GFF3 注释模式下有效".to_string());
+    }
+    if !gff_mode && cli.plant_class.is_none() {
+        return Err("--plant-class is required in genome mode (monocot|dicot)".to_string());
     }
 
     // log-level validity.
@@ -712,22 +740,6 @@ fn print_cli_error(msg: &str) {
     eprintln!("run `fastnlr --help` for full usage and examples.");
 }
 
-/// 从输入基因组文件名推导输出前缀（去掉 .fa/.fasta/.fna/.fas 与 .gz 扩展名）。
-fn genome_prefix(input: &Path) -> String {
-    let name = input
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("genome");
-    let name = name.strip_suffix(".gz").unwrap_or(name);
-    let name = name
-        .strip_suffix(".fasta")
-        .or_else(|| name.strip_suffix(".fna"))
-        .or_else(|| name.strip_suffix(".fas"))
-        .or_else(|| name.strip_suffix(".fa"))
-        .unwrap_or(name);
-    name.to_string()
-}
-
 /// 在输出目录下按「前缀 + 后缀」拼接输出文件路径。
 fn output_path(dir: &Path, prefix: &str, suffix: &str) -> PathBuf {
     dir.join(format!("{}{}", prefix, suffix))
@@ -754,6 +766,7 @@ fn print_run_config(cli: &Cli, config: &RunConfig) {
         config.seqs_per_thread
     );
     tracing::info!("tir_accept_p: {}", config.tir_accept_p);
+    tracing::info!("tir_profile: {}", config.tir_profile.as_str());
 
     // 播种模式（柔性播种默认开启，便于从日志确认实际生效档位）。
     let seeding = match config.flexible_seed {
@@ -769,7 +782,7 @@ fn print_run_config(cli: &Cli, config: &RunConfig) {
     tracing::info!("seeding: {}", seeding);
 
     // 预期输出文件列表（默认全部输出）。
-    let prefix = genome_prefix(&cli.input);
+    let prefix = derive_genome_prefix(&cli.input);
     let suffixes = [
         ".nlr.txt",
         ".nlr.gff",

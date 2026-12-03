@@ -6,6 +6,8 @@
 use std::collections::HashMap;
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Once;
 
 use nlr_core::locus_filter::filter_loci;
 use nlr_core::motif::Motif;
@@ -26,7 +28,82 @@ pub use nlr_core::locus_filter::LocusFilterConfig;
 /// 柔性播种的默认 NB-ARC motif 门槛（`--flexible-seed` 未显式给值时生效）。
 pub const DEFAULT_FLEXIBLE_SEED_MIN_NBARC: usize = 3;
 
+static SIGNAL_EPOCH: AtomicU64 = AtomicU64::new(0);
+static INSTALL_SIGNAL_HANDLER: Once = Once::new();
+
+pub(crate) fn install_signal_handler() {
+    INSTALL_SIGNAL_HANDLER.call_once(|| {
+        let _ = ctrlc::set_handler(|| {
+            SIGNAL_EPOCH.fetch_add(1, Ordering::SeqCst);
+            tracing::warn!("interrupt signal received, stopping after the current batch");
+        });
+    });
+}
+
+pub(crate) fn signal_epoch() -> u64 {
+    SIGNAL_EPOCH.load(Ordering::SeqCst)
+}
+
+pub(crate) fn signal_interrupted(start_epoch: u64) -> bool {
+    signal_epoch() != start_epoch
+}
+
+/// TIR 识别预设：按双子叶 / 单子叶调整 TIR 阈值与位点过滤。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TirProfile {
+    #[default]
+    Dicot,
+    Monocot,
+}
+
+impl TirProfile {
+    pub fn parse(s: &str) -> std::io::Result<Self> {
+        match s {
+            "dicot" => Ok(TirProfile::Dicot),
+            "monocot" => Ok(TirProfile::Monocot),
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("invalid plant class: {s} (valid: monocot/dicot)"),
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TirProfile::Dicot => "dicot",
+            TirProfile::Monocot => "monocot",
+        }
+    }
+
+    /// TIR motif 专属显著性阈值。
+    pub fn tir_accept_p(self) -> f64 {
+        match self {
+            TirProfile::Dicot => 1e-7,
+            TirProfile::Monocot => 1e-6,
+        }
+    }
+
+    /// TIR-only 位点过滤参数。
+    pub fn locus_filter(self) -> LocusFilterConfig {
+        LocusFilterConfig {
+            min_tir_motifs: 2,
+            min_tir_span: match self {
+                TirProfile::Dicot => 150,
+                TirProfile::Monocot => 100,
+            },
+            require_ploop: false,
+            min_nbarc_motifs: 0,
+            min_nbarc_span: 0,
+            min_locus_span: 0,
+        }
+    }
+}
+
 const CHECKPOINT_FORMAT_VERSION: u32 = 2;
+
+fn default_tir_profile() -> String {
+    "dicot".to_string()
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct CheckpointManifest {
@@ -38,6 +115,8 @@ struct CheckpointManifest {
     motif_accept_p: f64,
     motif_prelim_p: f64,
     tir_accept_p: f64,
+    #[serde(default = "default_tir_profile")]
+    tir_profile: String,
     fragment_length: usize,
     overlap: usize,
     distance_within_motif_combination: u64,
@@ -131,36 +210,109 @@ pub fn annotate_hmm_nterm_contig(
         }
 
         let window = nlr_seq::translate::BioSequence::new("window", &seq[ws..we]);
-        // 选「NB-ARC 命中最强」的读码框，避免误用另一位点的框。
-        let mut best: Option<(f32, Option<DomainCategory>, String)> = None;
-        for protein in window.translate2protein() {
+        let window_len = window.len();
+        // 优先选「NB-ARC 命中最强」的读码框；TIR-only 位点无 NB-ARC 时回退到
+        // 「TIR 命中最强」的读码框，使 HMM 也能补救短/分化 TIR。
+        let mut best: Option<(f32, u8, String, Option<DomainCategory>, String)> = None;
+        for (frame_index, protein) in window.translate2protein().iter().enumerate() {
             let hits = scanner.scan_protein(&protein.identifier, &protein.sequence);
-            let nbarc_best = hits
+            let Some(anchor) = hits
                 .iter()
-                .filter(|h| h.passed && h.category == DomainCategory::Nbarc)
-                .map(|h| h.bitscore)
-                .fold(f32::NEG_INFINITY, f32::max);
-            if !nbarc_best.is_finite() {
+                .filter(|hit| {
+                    hit.passed
+                        && matches!(hit.category, DomainCategory::Nbarc | DomainCategory::Tir)
+                        && hmm_hit_overlaps_motifs(hit, ws, window_len, frame_index, &list.motifs)
+                })
+                .filter(|hit| hit.category == DomainCategory::Nbarc)
+                .max_by(|a, b| {
+                    a.bitscore
+                        .total_cmp(&b.bitscore)
+                        .then_with(|| b.model_acc.cmp(&a.model_acc))
+                })
+                .or_else(|| {
+                    hits.iter()
+                        .filter(|hit| {
+                            hit.passed
+                                && hit.category == DomainCategory::Tir
+                                && hmm_hit_overlaps_motifs(
+                                    hit,
+                                    ws,
+                                    window_len,
+                                    frame_index,
+                                    &list.motifs,
+                                )
+                        })
+                        .max_by(|a, b| {
+                            a.bitscore
+                                .total_cmp(&b.bitscore)
+                                .then_with(|| b.model_acc.cmp(&a.model_acc))
+                        })
+                })
+            else {
                 continue;
-            }
+            };
             let arch = nlr_domain::classify(&hits);
             let nterm = match arch.nterm.as_str() {
                 "CC" => Some(DomainCategory::Cc),
                 "TIR" => Some(DomainCategory::Tir),
                 _ => None,
             };
-            if best.as_ref().is_none_or(|(b, _, _)| nbarc_best > *b) {
-                best = Some((nbarc_best, nterm, arch.family));
+            let replace = best.as_ref().is_none_or(|(score, frame, model, _, _)| {
+                anchor.bitscore > *score
+                    || (anchor.bitscore == *score
+                        && (frame_index < *frame as usize
+                            || (frame_index == *frame as usize
+                                && anchor.model_acc.as_str() < model.as_str())))
+            });
+            if replace {
+                best = Some((
+                    anchor.bitscore,
+                    frame_index as u8,
+                    anchor.model_acc.clone(),
+                    nterm,
+                    arch.family,
+                ));
             }
         }
 
-        if let Some((_, Some(category), family)) = best {
+        if let Some((_, _, _, Some(category), family)) = best {
             list.set_hmm_nterm(category);
             list.set_hmm_family(family);
             annotated += 1;
         }
     }
     annotated
+}
+
+/// Whether an HMM domain in a translated window overlaps any motif of the
+/// target locus after mapping back to genome coordinates.
+fn hmm_hit_overlaps_motifs(
+    hit: &nlr_domain::DomainHit,
+    window_start: usize,
+    window_len: usize,
+    frame_index: usize,
+    motifs: &[Motif],
+) -> bool {
+    let frame = (frame_index % 3) as u64;
+    let window_start = window_start as u64;
+    let window_len = window_len as u64;
+    let hit_start = hit.start as u64;
+    let hit_end = hit.end as u64;
+    let (start, end) = if frame_index < 3 {
+        (
+            window_start + frame + (hit_start - 1) * 3,
+            window_start + frame + hit_end * 3,
+        )
+    } else {
+        (
+            window_start + window_len - (frame + hit_end * 3),
+            window_start + window_len - (frame + (hit_start - 1) * 3),
+        )
+    };
+
+    motifs
+        .iter()
+        .any(|motif| motif.dna_parameters_set && start < motif.dna_end && motif.dna_start < end)
 }
 
 /// 位点收尾精修（幂等）：HMM N 端补充 → 高精度过滤 → 按 contig 重命名。
@@ -234,6 +386,41 @@ pub fn resolve_flexible_seed(
     })
 }
 
+/// Derive the shared output prefix from a genome FASTA path.
+///
+/// The CLI and desktop use the same case-insensitive extension handling so the
+/// same input cannot produce different output names across interfaces.
+pub fn derive_genome_prefix(input: &std::path::Path) -> String {
+    let path_text = input.to_string_lossy();
+    let name = path_text
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or("genome");
+    let lower = name.to_ascii_lowercase();
+    let uncompressed = if lower.ends_with(".gz") {
+        &name[..name.len() - 3]
+    } else {
+        name
+    };
+    let extension = std::path::Path::new(uncompressed)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if extension
+        .as_deref()
+        .is_some_and(|extension| matches!(extension, "fa" | "fasta" | "fna" | "fas" | "ffn"))
+    {
+        std::path::Path::new(uncompressed)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("genome")
+            .to_string()
+    } else {
+        uncompressed.to_string()
+    }
+}
+
 /// Built-in mot.txt (PWM config), embedded at compile time for default distribution.
 pub const EMBEDDED_MOT: &str = include_str!("../data/mot.txt");
 /// Built-in store.txt (CDF config), embedded at compile time for default distribution.
@@ -265,6 +452,8 @@ pub struct RunConfig {
     pub motif_prelim_p: f64,
     /// TIR 专属显著性阈值（默认 1e-7）：TIR 类 motif 额外要求 p < 该值。
     pub tir_accept_p: f64,
+    /// 单/双子叶 TIR 识别预设。未显式覆盖 `tir_accept_p` 时决定 TIR 阈值与位点过滤参数。
+    pub tir_profile: TirProfile,
     /// Domain-category declarations for motif IDs outside the built-in tables (e.g. "21=CC"),
     /// used by external motif libraries.
     pub motif_categories: Vec<String>,
@@ -450,6 +639,7 @@ impl RunConfig {
             motif_accept_p: 1e-5,
             motif_prelim_p: 1e-4,
             tir_accept_p: 1e-7,
+            tir_profile: TirProfile::Dicot,
             motif_categories: Vec::new(),
             extra_seeds: Vec::new(),
             extra_signatures: Vec::new(),
@@ -499,6 +689,7 @@ fn build_checkpoint_manifest(
         motif_accept_p: config.motif_accept_p,
         motif_prelim_p: config.motif_prelim_p,
         tir_accept_p: config.tir_accept_p,
+        tir_profile: config.tir_profile.as_str().to_string(),
         fragment_length: config.fragment_length,
         overlap: config.overlap,
         distance_within_motif_combination: config.assemble.distance_within_motif_combination,
@@ -536,7 +727,7 @@ pub fn run(config: &RunConfig) -> std::io::Result<RunResult> {
     run_with_progress(config, None)
 }
 
-/// 运行过程中的进度快照（供 GUI/Web 复用）。
+/// 运行过程中的进度快照（供桌面端复用）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunProgress {
     /// DNA 模式为已完成片段数；GFF 模式为已完成基因数。
@@ -577,14 +768,8 @@ pub fn run_tracked(
     mut on_progress: impl FnMut(RunProgress) -> RunControl,
 ) -> std::io::Result<RunResult> {
     config.validate()?;
-    // Interrupt flag (SIGINT graceful shutdown).
-    let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let interrupted_flag = interrupted.clone();
-    // Register SIGINT handler (once; duplicate registration errors are ignored).
-    let _ = ctrlc::set_handler(move || {
-        tracing::warn!("interrupt signal received, shutting down gracefully...");
-        interrupted_flag.store(true, std::sync::atomic::Ordering::SeqCst);
-    });
+    install_signal_handler();
+    let start_epoch = signal_epoch();
 
     // 1. Load config (Arc-shared across threads). User paths take precedence over built-in.
     let (mot_text, store_text) = load_profile_text(&config.mot_file, &config.store_file)?;
@@ -697,7 +882,7 @@ pub fn run_tracked(
             chunk
                 .par_iter()
                 .filter_map(|fragment| {
-                    if interrupted.load(std::sync::atomic::Ordering::SeqCst) {
+                    if signal_interrupted(start_epoch) {
                         return None;
                     }
                     Some(scan_one_fragment(fragment, &parser))
@@ -717,15 +902,13 @@ pub fn run_tracked(
             scanned_fragments: scanned,
             estimated_total: 0,
         });
-        if matches!(control, RunControl::Break)
-            || interrupted.load(std::sync::atomic::Ordering::SeqCst)
-        {
+        if matches!(control, RunControl::Break) || signal_interrupted(start_epoch) {
             break;
         }
     }
     tracing::info!("chopping + scan done: {} fragments", scanned);
 
-    if interrupted.load(std::sync::atomic::Ordering::SeqCst) {
+    if signal_interrupted(start_epoch) {
         tracing::warn!("scan interrupted, outputting completed batch results");
     }
 
@@ -793,7 +976,7 @@ pub fn run_tracked(
 
     // 6. Save checkpoint only after a complete, non-interrupted scan.
     if let Some(dir) = &config.checkpoint_dir {
-        if !interrupted.load(std::sync::atomic::Ordering::SeqCst) {
+        if !signal_interrupted(start_epoch) {
             save_checkpoint(
                 dir,
                 &result,
@@ -1013,7 +1196,7 @@ fn renumber_loci(nlrs: &mut [MotifList]) {
 
 /// 写出 DNA 模式的全部输出文件（含 summary.json），返回成功写入的路径列表。
 ///
-/// 该函数是 CLI、Web 服务与桌面端共用的输出入口：先做位点收尾精修（见
+/// 该函数是 CLI 与桌面端共用的输出入口：先做位点收尾精修（见
 /// [`finalize_result`]，对 `run_tracked` 的结果为幂等空操作），再流式逐 contig 写
 /// loci FASTA，最后写 txt/GFF/BED/motif BED/NB-ARC FASTA/stats TSV/summary.json。
 pub fn write_genome_outputs(
@@ -1114,7 +1297,7 @@ pub fn write_genome_outputs(
         .map_err(|e| std::io::Error::other(format!("write {} failed: {}", p.display(), e)))?;
     written.push(p);
 
-    // 机器可读汇总 summary.json（GUI/Web/R 的统一数据源）。
+    // 机器可读汇总 summary.json（桌面端/R 的统一数据源）。
     let report = nlr_report::build_summary_report_with_lengths(
         &result.motifs_by_seq,
         nlrs,
@@ -1282,6 +1465,46 @@ mod tests {
     }
 
     #[test]
+    fn hmm_anchor_must_overlap_locus_motif_interval() {
+        let hit = nlr_domain::DomainHit {
+            protein_id: "window_frame+0".to_string(),
+            model_acc: "PF00931".to_string(),
+            model_name: "NB-ARC".to_string(),
+            category: DomainCategory::Nbarc,
+            start: 10,
+            end: 20,
+            bitscore: 80.0,
+            pvalue: 1e-20,
+            passed: true,
+        };
+        let overlapping = dna_motif(6, 30);
+        let distant = dna_motif(6, 500);
+        assert!(hmm_hit_overlaps_motifs(
+            &hit,
+            0,
+            600,
+            0,
+            std::slice::from_ref(&overlapping)
+        ));
+        assert!(!hmm_hit_overlaps_motifs(
+            &hit,
+            0,
+            600,
+            0,
+            std::slice::from_ref(&distant)
+        ));
+
+        let reverse_overlap = dna_motif(6, 640);
+        assert!(hmm_hit_overlaps_motifs(
+            &hit,
+            100,
+            600,
+            3,
+            std::slice::from_ref(&reverse_overlap)
+        ));
+    }
+
+    #[test]
     fn flexible_seed_is_on_by_default() {
         // 未显式给出任何柔性相关参数时，柔性播种必须默认开启（min_nbarc = 3）。
         let cfg = resolve_flexible_seed(None, false, false).expect("默认应开启柔性播种");
@@ -1296,6 +1519,34 @@ mod tests {
         // --no-flexible-seed 回退到仅精确组合。
         assert!(resolve_flexible_seed(None, true, false).is_none());
         assert!(resolve_flexible_seed(Some(2), true, false).is_none());
+    }
+
+    #[test]
+    fn genome_prefix_is_cross_platform_and_case_insensitive() {
+        assert_eq!(
+            derive_genome_prefix(PathBuf::from("genome.fa").as_path()),
+            "genome"
+        );
+        assert_eq!(
+            derive_genome_prefix(PathBuf::from("genome.FASTA").as_path()),
+            "genome"
+        );
+        assert_eq!(
+            derive_genome_prefix(PathBuf::from("genome.ffn").as_path()),
+            "genome"
+        );
+        assert_eq!(
+            derive_genome_prefix(PathBuf::from("genome.fa.gz").as_path()),
+            "genome"
+        );
+        assert_eq!(
+            derive_genome_prefix(PathBuf::from("genome.FASTA.GZ").as_path()),
+            "genome"
+        );
+        assert_eq!(
+            derive_genome_prefix(std::path::Path::new("C:\\data\\genome.fna")),
+            "genome"
+        );
     }
 
     #[test]
@@ -1316,6 +1567,17 @@ mod tests {
         let mut config = RunConfig::new(PathBuf::from("input.fa"), None, None);
         config.tir_accept_p = 0.0;
         assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn tir_profile_presets_are_distinct_and_backward_compatible() {
+        assert_eq!(TirProfile::parse("dicot").unwrap(), TirProfile::Dicot);
+        assert_eq!(TirProfile::parse("monocot").unwrap(), TirProfile::Monocot);
+        assert!(TirProfile::parse("other").is_err());
+        assert_eq!(TirProfile::Dicot.tir_accept_p(), 1e-7);
+        assert_eq!(TirProfile::Monocot.tir_accept_p(), 1e-6);
+        assert_eq!(TirProfile::Dicot.locus_filter().min_tir_span, 150);
+        assert_eq!(TirProfile::Monocot.locus_filter().min_tir_span, 100);
     }
 
     #[test]

@@ -9,5 +9,5 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
-nlr-core = { path = "../nlr-core", version = "2.0.1" }
+nlr-core = { path = "../nlr-core", version = "2.0.3" }
 hmmer-pure-rs = { workspace = true }
