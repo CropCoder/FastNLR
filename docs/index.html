@@ -645,7 +645,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
   <div class="wrap nav-inner">
     <a href="#top" class="logo" aria-label="FastNLR home">
       FastNLR
-      <span class="ver">v2.0.3</span>
+      <span class="ver">v2.0.4</span>
     </a>
     <div class="nav-links">
       <div class="nav-group">
@@ -754,7 +754,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
     <div class="term reveal">
       <div class="term-bar">
         <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-        <span class="title">fastnlr 2.0.3 — TAIR12 validation</span>
+        <span class="title">fastnlr 2.0.4 — strand-isolated assembly</span>
       </div>
       <div class="term-body">
         <span class="p">$</span> <span class="cmd">fastnlr -i TAIR12_genomic.fna -o results -t 8 --plant-class dicot</span><br/>
@@ -794,7 +794,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>Windows</h3>
         <span class="platform-meta">x64</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/FastNLR_2.0.3_x64-Windows-setup.exe">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/FastNLR_2.0.4_x64-Windows-setup.exe">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -807,7 +807,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>macOS</h3>
         <span class="platform-meta">Apple Silicon</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/FastNLR_2.0.3_macos_ARM.dmg">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/FastNLR_2.0.4_macos_ARM.dmg">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -828,7 +828,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>Linux</h3>
         <span class="platform-meta">x86_64</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -862,9 +862,9 @@ fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> res
         <pre id="code-binary"><span class="c"># Linux x86_64 binaries target glibc 2.17+, so they run on
 # CentOS 7 / RHEL 8 / Debian 11 / Ubuntu 20.04 and newer.</span>
 <span class="c"># Download from Releases, then:</span>
-curl -L -o fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz \
-  <span class="opt">https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz</span>
-tar -xzf fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz
+curl -L -o fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz \
+  <span class="opt">https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz</span>
+tar -xzf fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz
 ./fastnlr --version
 
 <span class="c"># Annotate a genome (prefix-derived subfiles)</span>
@@ -1025,7 +1025,7 @@ cargo build --release
         <details class="output-snippet">
           <summary>Show GFF2 header example</summary>
           <pre>##gff-version 2
-##source-version FastNLR V2.0.3
+##source-version FastNLR V2.0.4
 ##date 2026-11-09 14:53:40
 ##Type DNA</pre>
         </details>
@@ -1307,6 +1307,9 @@ fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> out
       <div class="fix reveal"><span class="idx">6</span><span class="ft"><code>##date</code> uses the current system time; checkpoint resumes retain the first-run timestamp for byte-identical output.</span></div>
       <div class="fix reveal"><span class="idx">7</span><span class="ft">GFF <code>##source-version</code> and <code>source</code> column relabeled <code>FastNLR</code>.</span></div>
       <div class="fix reveal"><span class="idx">8</span><span class="ft">p-value rendering in motif BED / export TSV uses scientific notation for very small values.</span></div>
+      <div class="fix reveal"><span class="idx">9</span><span class="ft">Forward- and reverse-strand motifs are assembled independently; a locus can no longer mix strands.</span></div>
+      <div class="fix reveal"><span class="idx">10</span><span class="ft">Desktop cancellation cannot persist a partial scan as a complete checkpoint.</span></div>
+      <div class="fix reveal"><span class="idx">11</span><span class="ft">TIR acceptance is rejected when it is looser than the generic motif acceptance threshold.</span></div>
     </div>
   </div>
 </section>
@@ -1338,6 +1341,14 @@ fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> out
       <p class="lead">Release timeline of FastNLR with a short summary of what changed in each version.</p>
     </div>
     <div class="timeline">
+      <div class="tl-item major reveal">
+        <span class="tl-dot"></span>
+        <div class="tl-head">
+          <span class="tl-version">v2.0.4</span>
+          <span class="tl-date">2026-12-09</span>
+        </div>
+        <p class="tl-desc">Isolate forward and reverse strand assembly, prevent canceled desktop jobs from writing complete partial checkpoints, validate the TIR threshold against the generic motif threshold, and synchronize release metadata.</p>
+      </div>
       <div class="tl-item major reveal">
         <span class="tl-dot"></span>
         <div class="tl-head">

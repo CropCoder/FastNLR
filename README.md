@@ -9,7 +9,7 @@
 [![CI](https://github.com/CropCoder/FastNLR/actions/workflows/rust.yml/badge.svg)](https://github.com/CropCoder/FastNLR/actions)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-2.0.3-green.svg)](https://github.com/CropCoder/FastNLR/releases)
+[![Version](https://img.shields.io/badge/version-2.0.4-green.svg)](https://github.com/CropCoder/FastNLR/releases)
 
 [Install](#install) · [Quick start](#quick-start) · [Features](#features) · [Performance](#performance) ·
 [Interfaces](#other-interfaces) · [Website](https://cropcoder.github.io/FastNLR/) · [Citation](#citation)
@@ -41,9 +41,9 @@ conda install bioconda::fastnlr
 ### Prebuilt binary
 
 ```bash
-curl -L -o fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz \
-  https://github.com/CropCoder/FastNLR/releases/download/v2.0.3/fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz
-tar -xzf fastnlr-v2.0.3-x86_64-unknown-linux-gnu.tar.gz
+curl -L -o fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz \
+  https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz
 ./fastnlr --version
 ```
 
@@ -104,6 +104,10 @@ details and benchmark results.
 `.nlr.txt`, BED and `summary.json` use 0-based half-open coordinates. GFF/GFF3 records use
 1-based closed coordinates.
 
+`--tir-accept-p` is an additional TIR-only filter and must satisfy
+`0 < tir_accept_p <= motif_accept_p`. A looser TIR threshold is rejected because TIR motifs
+have already passed the general motif-acceptance cutoff.
+
 ## Features
 
 - **Zero-config, self-contained binary** — the standard `mot.txt` (PWM) and `store.txt` (CDF)
@@ -139,7 +143,8 @@ details and benchmark results.
   FastNLR runs the original six-frame motif assembly pipeline.
 - **Strict resumable runs** — checkpoints include input/profile/configuration fingerprints and are
   reused only when the current run is compatible. Incomplete or stale checkpoints fail explicitly;
-  every run writes human-readable and JSON summaries plus per-chromosome/per-motif TSV statistics.
+  interactive cancellation never writes a complete checkpoint. Every run writes human-readable
+  and JSON summaries plus per-chromosome/per-motif TSV statistics.
 
 ## Performance
 

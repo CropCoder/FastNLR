@@ -24,7 +24,7 @@ describe("NewRunPage", () => {
     useAppStore.setState({
       initialized: true,
       runtime: {
-        version: "2.0.3",
+        version: "2.0.4",
         os: "linux",
         arch: "x86_64",
         logicalCpus: 8,
@@ -70,6 +70,25 @@ describe("NewRunPage", () => {
       expect(draft.plantClass).toBe("dicot");
       expect(draft.threads).toBe(8);
       expect(draft.extraSeeds).toBe("21,4");
+    }
+  });
+
+  it("rejects a TIR probability looser than motif acceptance", () => {
+    const values = {
+      ...newRunTestHelpers.baseDefaults(),
+      inputPath: "/data/genome.fa",
+      outputDir: "/data/results",
+      plantClass: "dicot" as const,
+      motifAcceptP: "0.000001",
+      motifPrelimP: "0.00001",
+      tirAcceptP: "0.00001",
+    };
+    const result = newRunTestHelpers.formSchema.safeParse(values);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(
+        result.error.issues.some((issue) => issue.path[0] === "tirAcceptP"),
+      ).toBe(true);
     }
   });
 

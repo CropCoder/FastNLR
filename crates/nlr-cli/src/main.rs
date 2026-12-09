@@ -190,7 +190,7 @@ struct Cli {
     #[arg(long, help_heading = "NLR recall enhancements")]
     motif_prelim_p: Option<f64>,
 
-    /// TIR 专属显著性阈值（默认 1e-7，基因组模式）：剔除 p >= 该值的 TIR 类 motif。
+    /// TIR 专属显著性阈值（默认 1e-7，基因组模式）：必须 <= --motif-accept-p。
     #[arg(long, value_name = "P", help_heading = "NLR recall enhancements")]
     tir_accept_p: Option<f64>,
 
@@ -574,6 +574,15 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
     if let Some(plant_class) = &cli.plant_class {
         if let Err(e) = nlr_cli::TirProfile::parse(plant_class) {
             return Err(e.to_string());
+        }
+        if cli.gff.is_none() {
+            let profile = nlr_cli::TirProfile::parse(plant_class).map_err(|e| e.to_string())?;
+            let effective_tir = cli.tir_accept_p.unwrap_or_else(|| profile.tir_accept_p());
+            if effective_tir > motif_accept_p {
+                return Err(format!(
+                    "effective TIR threshold ({effective_tir}) must be <= --motif-accept-p ({motif_accept_p}); --tir-accept-p is an additional filter"
+                ));
+            }
         }
     }
     if matches!(cli.flexible_seed, Some(0)) || matches!(cli.relaxed_seed, Some(0)) {

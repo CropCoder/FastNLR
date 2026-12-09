@@ -128,6 +128,54 @@ fn overlapping_seeds_do_not_duplicate_motifs() {
 }
 
 #[test]
+fn opposite_strand_motifs_at_sort_boundary_never_seed_together() {
+    // Forward motifs are sorted before reverse motifs. The last forward hit and the
+    // first reverse hit are deliberately close enough to have formed [21, 1] in the
+    // old cross-strand path.
+    let motifs = vec![
+        dna_motif(21, 1000, Strand::Forward),
+        dna_motif(1, 1300, Strand::Reverse),
+        dna_motif(6, 1200, Strand::Reverse),
+        dna_motif(4, 1100, Strand::Reverse),
+    ];
+
+    let nlrs = assemble("chr1", motifs, &AssembleParams::default(), &def());
+    assert_eq!(nlrs.len(), 1);
+    assert_eq!(nlrs[0].strand(), Strand::Reverse);
+    assert!(
+        nlrs[0]
+            .motifs
+            .iter()
+            .all(|motif| motif.strand == Strand::Reverse),
+        "a locus must not mix forward- and reverse-strand motifs"
+    );
+}
+
+#[test]
+fn opposite_strand_loci_with_coincident_motifs_are_both_retained() {
+    // motif_6 has the same id and dna_start on both strands. The old shared used-set
+    // could suppress the second locus even when each strand had its own valid seed.
+    let motifs = vec![
+        dna_motif(1, 1000, Strand::Forward),
+        dna_motif(6, 1100, Strand::Forward),
+        dna_motif(4, 1200, Strand::Forward),
+        dna_motif(1, 1200, Strand::Reverse),
+        dna_motif(6, 1100, Strand::Reverse),
+        dna_motif(4, 1000, Strand::Reverse),
+    ];
+
+    let nlrs = assemble("chr1", motifs, &AssembleParams::default(), &def());
+    assert_eq!(nlrs.len(), 2);
+    assert!(nlrs.iter().any(|list| list.strand() == Strand::Forward));
+    assert!(nlrs.iter().any(|list| list.strand() == Strand::Reverse));
+    assert!(nlrs.iter().all(|list| {
+        list.motifs
+            .iter()
+            .all(|motif| motif.strand == list.strand())
+    }));
+}
+
+#[test]
 fn flexible_seed_is_additive_not_replacing() {
     // 回归测试（2026-10-12）：开启 --flexible-seed 后必须**同时**保留精确种子组合的播种能力。
     //

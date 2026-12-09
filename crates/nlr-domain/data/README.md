@@ -1,6 +1,6 @@
 # Curated Pfam HMM library for FastNLR protein mode
 
-FastNLR 2.0.3 embeds 23 Pfam profile HMMs. GFF3 mode uses HMM evidence only;
+FastNLR 2.0.4 embeds 23 Pfam profile HMMs. GFF3 mode uses HMM evidence only;
 PWM motifs are not calculated.
 
 ## Core architecture models

@@ -9,5 +9,8 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
-fastnlr = { path = "../nlr-cli", version = "2.0.3" }
+fastnlr = { path = "../nlr-cli", version = "2.0.4" }
 serde = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

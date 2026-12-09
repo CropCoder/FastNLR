@@ -101,10 +101,13 @@ Outputs: `<prefix>.gff.cds.fasta`, `.gff.proteins.fasta`, `.gff.domains.tsv`,
    phase.
 5. **Assemble.** Contigs are assembled in parallel and re-ordered by sorted contig id so that
    output order is deterministic.
-6. **Write the checkpoint atomically** after a complete, non-interrupted scan.
+6. **Write the checkpoint atomically** only after every scan batch completes without an
+   interactive cancellation or SIGINT. The manifest starts incomplete and is marked complete
+   only at checkpoint write time.
 
 `SIGINT` sets an atomic flag; the scan stops after the current chunk and the completed results
-are still written out.
+are still written out. A `RunControl::Break` callback used by the desktop service instead skips
+HMM finalization and checkpoint creation because the service discards partial results.
 
 ## Public API
 
@@ -131,6 +134,7 @@ are still written out.
 | `assemble` | `AssembleParams::default()` | internal |
 | `motif_accept_p` | `1e-5` | `--motif-accept-p` |
 | `motif_prelim_p` | `1e-4` | `--motif-prelim-p` |
+| `tir_accept_p` | plant-class preset (`1e-7` dicot, `1e-6` monocot) | `--tir-accept-p`; must be `<= motif_accept_p` |
 | `tir_profile` | DNA mode requires an explicit preset | `--plant-class` |
 | `motif_categories` | empty | `--motif-category` |
 | `extra_seeds` / `extra_signatures` | empty | `--seed-combination` / `--signature` |
@@ -168,6 +172,10 @@ GFF3 mode instead writes the `.gff.*` file set described in [GFF3 mode](#gff3-mo
   the output stage no longer scales with the whole genome.
 - The GFF date header uses the host's local timezone; checkpoint runs retain the first-run
   timestamp so resumed output is reproducible.
+- `--tir-accept-p` is an additional filter applied after the generic motif threshold. Values
+  greater than `--motif-accept-p` are rejected instead of being silently ineffective.
+- Callback cancellation returns an unfinalized partial `RunResult` for API callers but never
+  writes a checkpoint. SIGINT keeps the graceful partial-output behavior.
 - Peak memory is reported on Linux (`/proc/self/status`) and macOS (`getrusage`); on other
   platforms the summary prints `n/a` instead of a misleading `0.00 MB`.
 

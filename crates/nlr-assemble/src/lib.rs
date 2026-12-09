@@ -49,14 +49,29 @@ pub fn assemble(
     // Sort (forward strand ascending / reverse strand descending).
     motifs.sort();
 
-    let seeds = find_seeds(
-        &motifs,
-        params.distance_within_motif_combination,
-        def,
-        params.relaxed_seed_min_nbarc,
-    );
-    let merged = merge_seeds(seeds, params.distance_between_motif_combinations, def);
-    let mut pre_nlrs = elongate(merged, &motifs, params.distance_for_elongating, def);
+    // Motif ordering places all forward-strand hits before all reverse-strand hits.
+    // Assemble each strand independently: neither seeding nor elongation may combine
+    // motifs from opposite strands, even when their genomic coordinates are adjacent.
+    let reverse_start = motifs.partition_point(|m| m.strand == Strand::Forward);
+    let mut pre_nlrs = Vec::new();
+    for strand_motifs in [&motifs[..reverse_start], &motifs[reverse_start..]] {
+        if strand_motifs.is_empty() {
+            continue;
+        }
+        let seeds = find_seeds(
+            strand_motifs,
+            params.distance_within_motif_combination,
+            def,
+            params.relaxed_seed_min_nbarc,
+        );
+        let merged = merge_seeds(seeds, params.distance_between_motif_combinations, def);
+        pre_nlrs.extend(elongate(
+            merged,
+            strand_motifs,
+            params.distance_for_elongating,
+            def,
+        ));
+    }
     // 组装后处理：吸收被过度切分的冗余位点（与结构域判定无关，纯结构层面的收敛）。
     pre_nlrs = absorb_redundant_loci(pre_nlrs, params.distance_for_elongating, def);
     // RNL 精度保护：丢弃仅有“单个 CC + P-loop”的两 motif 短片段。
@@ -70,6 +85,12 @@ pub fn assemble(
     let mut nlrs: Vec<MotifList> = Vec::new();
     for (suffix, mut list) in (1usize..).zip(pre_nlrs) {
         list.sort();
+        debug_assert!(
+            list.motifs
+                .iter()
+                .all(|motif| motif.strand == list.first_motif().strand),
+            "assembled loci must contain motifs from exactly one strand"
+        );
         // 去重：merge_seeds 合并重叠种子时会重复并入同一 motif（同一 id + 同一坐标），
         // 这里作为组装结果的唯一出口统一清理，保证位点内记录与坐标一一对应。
         list.remove_redundant_motifs();

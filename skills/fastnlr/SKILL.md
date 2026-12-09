@@ -40,7 +40,11 @@ fastnlr -i genome.fasta -o results --plant-class dicot -t 8
 - `-t <n>`：线程数。
 - `--checkpoint <dir>`：断点续跑，跳过已完成的扫描。
 - `--motif-accept-p` / `--motif-prelim-p`：放宽可提高对分化 NLR 的召回，但会显著增加耗时。
+- `--tir-accept-p`：TIR motif 的附加阈值，必须满足 `0 < tir_accept_p <= motif_accept_p`。
 - `--flexible-seed <n>` 默认开启（n=3）；`--no-flexible-seed` 回退到精确种子组合。
+
+桌面端取消作业不会把部分扫描写成完整 checkpoint。SIGINT 仍会输出当前已完成批次的结果，
+因此正式分析应检查运行日志，确认扫描未中断。
 
 输出文件与字段含义见 [references/output-format.md](references/output-format.md)。
 

@@ -7,6 +7,10 @@ GFF3 mode uses the 23 embedded Pfam HMMs only. PWM controls are not part of the
 annotation form; LRR is accepted as C-terminal evidence only when it occurs
 after NB-ARC.
 
+Canceling a running genome job stops after the current scan batch, skips result
+finalization, and never writes a reusable checkpoint from the partial scan.
+Completed jobs remain the only runs exposed through the result view.
+
 ## Supported targets
 
 - Windows 10/11 x64: NSIS installer.

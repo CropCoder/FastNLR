@@ -843,6 +843,22 @@ mod tests {
     }
 
     #[test]
+    fn rejects_tir_threshold_looser_than_motif_acceptance() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let input = tmp.path().join("genome.fa");
+        fs::write(&input, ">chr1\nATGATGATG\n").unwrap();
+        let output = tmp.path().join("results");
+        let mut request = genome_request(&input, &output);
+        request.motif_accept_p = Some(1e-6);
+        request.motif_prelim_p = Some(1e-5);
+        request.tir_accept_p = Some(1e-5);
+
+        let error = build_genome_job(request).unwrap_err();
+        assert!(error.contains("tir_accept_p"));
+        assert!(!output.exists());
+    }
+
+    #[test]
     fn rejects_pwm_fields_in_annotation_mode() {
         let request = AnnotationJobRequest {
             input_path: "/tmp/genome.fa".to_string(),

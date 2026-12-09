@@ -62,7 +62,7 @@ const interruptedEntry = {
 describe("appStore initialization", () => {
   beforeEach(() => {
     getRuntimeInfo.mockResolvedValue({
-      version: "2.0.3",
+      version: "2.0.4",
       os: "windows",
       arch: "x86_64",
       logicalCpus: 12,

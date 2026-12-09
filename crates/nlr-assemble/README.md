@@ -6,8 +6,9 @@
 loci. It implements the `findSeeds → mergeSeeds → elongate` algorithm: find the motif
 combinations that are diagnostic for an NLR, merge compatible seeds that describe the same
 gene, then extend both ends along the translation direction while the domain order stays
-consistent. A final post-processing stage absorbs fully nested loci and short trailing NB-ARC
-segments that arise from tandem-repeat structures.
+consistent. Forward- and reverse-strand hits are assembled independently, so motifs from
+opposite strands can never share a seed or locus. A final post-processing stage absorbs fully
+nested loci and short trailing NB-ARC segments that arise from tandem-repeat structures.
 
 The crate depends only on `nlr-core`; it performs no I/O and is fully deterministic.
 
@@ -104,8 +105,10 @@ for locus in &loci {
 
 - **Determinism.** The input is sorted on entry and every intermediate vector is sorted before
   iteration, so identical input always yields identical locus names and contents.
+- **Single-strand loci.** Seeding and elongation operate on one strand at a time; every emitted
+  locus contains motifs from exactly one strand.
 - **No double assignment.** The `(id, dna_start)` used-set prevents a motif from being claimed by
-  two loci.
+  two loci on the same strand.
 - **No implicit library assumptions.** All rank/category/seed rules come from
   `AnnotatorSignatureDefinition`, so external motif libraries change behaviour through the
   definition rather than through this crate.
@@ -123,7 +126,8 @@ cargo test -p nlr-assemble
 ```
 
 `tests/assemble.rs` covers seeding on exact combinations, seed merging, elongation in both
-directions, stop-codon handling and locus naming.
+directions, stop-codon handling, locus naming, and forward/reverse-strand isolation at the
+coordinate-sort boundary.
 
 ## License
 

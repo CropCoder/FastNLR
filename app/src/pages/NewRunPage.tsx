@@ -126,6 +126,19 @@ const formSchema = z
         message: "Prefilter probability must be greater than or equal to the accept probability",
       });
     }
+    if (!values.gffPath.trim() && values.plantClass) {
+      const profileTir = values.plantClass === "monocot" ? 1e-6 : 1e-7;
+      const effectiveTir = values.tirAcceptP.trim()
+        ? Number(values.tirAcceptP)
+        : profileTir;
+      if (effectiveTir > Number(values.motifAcceptP)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["tirAcceptP"],
+          message: "TIR probability must be less than or equal to the motif accept probability",
+        });
+      }
+    }
     if (values.relaxedSeed && !values.noFlexibleSeed) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
@@ -796,4 +809,5 @@ export const newRunTestHelpers = {
   baseDefaults,
   draftToForm,
   formToDraft,
+  formSchema,
 };

@@ -138,6 +138,9 @@ impl CheckpointManifest {
         let mut expected = expected.clone();
         actual.created_at.clear();
         expected.created_at.clear();
+        // Completion is validated separately before compatibility is checked.
+        actual.complete = true;
+        expected.complete = true;
         actual == expected
     }
 }
@@ -450,7 +453,7 @@ pub struct RunConfig {
     pub motif_accept_p: f64,
     /// Motif prefilter threshold (default 1e-4).
     pub motif_prelim_p: f64,
-    /// TIR 专属显著性阈值（默认 1e-7）：TIR 类 motif 额外要求 p < 该值。
+    /// TIR 专属显著性阈值（默认 1e-7）：TIR 类 motif 额外要求 p < 该值，且必须 <= motif_accept_p。
     pub tir_accept_p: f64,
     /// 单/双子叶 TIR 识别预设。未显式覆盖 `tir_accept_p` 时决定 TIR 阈值与位点过滤参数。
     pub tir_profile: TirProfile,
@@ -504,6 +507,12 @@ impl RunConfig {
             return Err(invalid(
                 "tir_accept_p must be finite and within (0,1]".into(),
             ));
+        }
+        if self.tir_accept_p > self.motif_accept_p {
+            return Err(invalid(format!(
+                "tir_accept_p ({}) must be <= motif_accept_p ({}); the TIR threshold is an additional filter applied after motif acceptance",
+                self.tir_accept_p, self.motif_accept_p
+            )));
         }
         if let Some(cfg) = self.flexible_seed {
             if cfg.min_nbarc == 0 {
@@ -701,7 +710,7 @@ fn build_checkpoint_manifest(
         motif_categories,
         extra_seeds: seeds.to_vec(),
         extra_signatures: signatures.to_vec(),
-        complete: true,
+        complete: false,
     })
 }
 
@@ -860,6 +869,7 @@ pub fn run_tracked(
     let chunk_size = config.seqs_per_thread.max(1);
     let mut motifs_by_seq: HashMap<String, Vec<Motif>> = HashMap::new();
     let mut scanned: u64 = 0;
+    let mut canceled_by_callback = false;
 
     loop {
         // Pull a chunk of fragments from the chopper (streaming).
@@ -902,7 +912,11 @@ pub fn run_tracked(
             scanned_fragments: scanned,
             estimated_total: 0,
         });
-        if matches!(control, RunControl::Break) || signal_interrupted(start_epoch) {
+        if matches!(control, RunControl::Break) {
+            canceled_by_callback = true;
+            break;
+        }
+        if signal_interrupted(start_epoch) {
             break;
         }
     }
@@ -966,17 +980,19 @@ pub fn run_tracked(
         finalized: false,
     };
 
-    // 5.5 收尾精修：HMM N 端补充 + 高精度过滤 + 重命名。run* 系列入口在此统一收口，
-    //     服务层/桌面端只调用 run_tracked 也能拿到与最终输出一致的位点。
-    finalize_result(
-        &config.input_fasta,
-        &mut result,
-        config.locus_filter.as_ref(),
-    )?;
+    // 5.5 收尾精修：HMM N 端补充 + 高精度过滤 + 重命名。回调取消用于交互式作业，
+    //     其结果会被服务层丢弃，因此不执行高成本收尾；SIGINT 仍保留优雅退出输出语义。
+    if !canceled_by_callback {
+        finalize_result(
+            &config.input_fasta,
+            &mut result,
+            config.locus_filter.as_ref(),
+        )?;
+    }
 
     // 6. Save checkpoint only after a complete, non-interrupted scan.
     if let Some(dir) = &config.checkpoint_dir {
-        if !signal_interrupted(start_epoch) {
+        if !canceled_by_callback && !signal_interrupted(start_epoch) {
             save_checkpoint(
                 dir,
                 &result,
@@ -1318,6 +1334,8 @@ fn save_checkpoint(
     result: &RunResult,
     manifest: &CheckpointManifest,
 ) -> std::io::Result<()> {
+    let mut completed_manifest = manifest.clone();
+    completed_manifest.complete = true;
     std::fs::create_dir_all(dir)?;
     let path = dir.join("motifs.tsv");
     let manifest_path = dir.join("manifest.json");
@@ -1329,7 +1347,7 @@ fn save_checkpoint(
     nlr_output::export_motifs(&mut f, &all_motifs(result))?;
     f.sync_all()?;
     let mut manifest_file = std::fs::File::create(&manifest_tmp)?;
-    manifest_file.write_all(&serde_json::to_vec_pretty(manifest)?)?;
+    manifest_file.write_all(&serde_json::to_vec_pretty(&completed_manifest)?)?;
     manifest_file.sync_all()?;
     std::fs::rename(&motifs_tmp, &path)?;
     std::fs::rename(&manifest_tmp, &manifest_path)?;
@@ -1567,6 +1585,15 @@ mod tests {
         let mut config = RunConfig::new(PathBuf::from("input.fa"), None, None);
         config.tir_accept_p = 0.0;
         assert!(config.validate().is_err());
+
+        let mut config = RunConfig::new(PathBuf::from("input.fa"), None, None);
+        config.motif_accept_p = 1e-6;
+        config.motif_prelim_p = 1e-5;
+        config.tir_accept_p = 1e-5;
+        let error = config
+            .validate()
+            .expect_err("TIR threshold must not be looser than motif acceptance");
+        assert!(error.to_string().contains("tir_accept_p"));
     }
 
     #[test]
@@ -1776,5 +1803,51 @@ mod tests {
         .err()
         .expect("invalid timestamp must be rejected");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn callback_cancellation_does_not_write_a_complete_checkpoint() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let input = tmp.path().join("input.fa");
+        std::fs::write(&input, format!(">chr1\n{}\n", "ACGT".repeat(40))).unwrap();
+        let ckpt = tmp.path().join("ckpt");
+
+        let mut config = RunConfig::new(input, None, None);
+        config.fragment_length = 40;
+        config.overlap = 10;
+        config.threads = 1;
+        config.seqs_per_thread = 1;
+        config.checkpoint_dir = Some(ckpt.clone());
+
+        let result = run_tracked(&config, |_| RunControl::Break).unwrap();
+        assert!(!result.finalized);
+        assert!(
+            !ckpt.join("manifest.json").exists(),
+            "cancelled runs must not leave a complete checkpoint manifest"
+        );
+        assert!(
+            !ckpt.join("motifs.tsv").exists(),
+            "cancelled runs must not leave checkpoint motif data"
+        );
+    }
+
+    #[test]
+    fn completed_scan_writes_a_complete_checkpoint() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let input = tmp.path().join("input.fa");
+        std::fs::write(&input, ">chr1\nACGTACGTACGT\n").unwrap();
+        let ckpt = tmp.path().join("ckpt");
+
+        let mut config = RunConfig::new(input, None, None);
+        config.threads = 1;
+        config.seqs_per_thread = 1;
+        config.checkpoint_dir = Some(ckpt.clone());
+
+        let result = run_tracked(&config, |_| RunControl::Continue).unwrap();
+        assert!(result.finalized);
+        let manifest: CheckpointManifest =
+            serde_json::from_slice(&std::fs::read(ckpt.join("manifest.json")).unwrap()).unwrap();
+        assert!(manifest.complete);
+        assert!(ckpt.join("motifs.tsv").is_file());
     }
 }

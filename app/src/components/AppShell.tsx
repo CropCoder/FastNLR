@@ -165,7 +165,7 @@ export function AppShell() {
         )}
 
         <div className="sidebar-footer">
-          <span>v{runtime?.version ?? "2.0.3"}</span>
+          <span>v{runtime?.version ?? "2.0.4"}</span>
           <span>
             {runtime?.os ?? "desktop"} / {runtime?.arch ?? "native"}
           </span>

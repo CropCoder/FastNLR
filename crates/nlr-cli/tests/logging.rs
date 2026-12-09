@@ -174,7 +174,7 @@ fn conflicting_seeding_flags_are_rejected() {
 #[test]
 fn malformed_runtime_rules_and_thresholds_are_rejected() {
     let (_tmp, fasta, out) = tiny_input();
-    let cases: [(&[&str], &str); 13] = [
+    let cases: [(&[&str], &str); 15] = [
         (&["--motif-category", "21=BOGUS"], "invalid motif category"),
         (&["--motif-category", ""], "must not be empty"),
         (
@@ -196,6 +196,11 @@ fn malformed_runtime_rules_and_thresholds_are_rejected() {
             &["--motif-accept-p", "1e-3", "--motif-prelim-p", "1e-5"],
             "must be >=",
         ),
+        (
+            &["--motif-accept-p", "1e-6", "--tir-accept-p", "1e-5"],
+            "effective TIR threshold",
+        ),
+        (&["--motif-accept-p", "1e-8"], "effective TIR threshold"),
         (&["-n", "0"], "must be greater than 0"),
     ];
     for (extra, expected) in cases {

@@ -375,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "fastnlr"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "chrono",
  "clap",
@@ -660,14 +660,14 @@ dependencies = [
 
 [[package]]
 name = "nlr-assemble"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "nlr-core",
 ]
 
 [[package]]
 name = "nlr-config"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "memmap2",
  "nlr-core",
@@ -675,11 +675,11 @@ dependencies = [
 
 [[package]]
 name = "nlr-core"
-version = "2.0.3"
+version = "2.0.4"
 
 [[package]]
 name = "nlr-domain"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "hmmer-pure-rs",
  "nlr-core",
@@ -687,14 +687,14 @@ dependencies = [
 
 [[package]]
 name = "nlr-output"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "nlr-core",
 ]
 
 [[package]]
 name = "nlr-plot"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "nlr-report",
  "plotters",
@@ -702,7 +702,7 @@ dependencies = [
 
 [[package]]
 name = "nlr-report"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "nlr-core",
  "serde",
@@ -711,7 +711,7 @@ dependencies = [
 
 [[package]]
 name = "nlr-scan"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "nlr-config",
  "nlr-core",
@@ -721,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "nlr-seq"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "flate2",
  "memmap2",
@@ -730,10 +730,11 @@ dependencies = [
 
 [[package]]
 name = "nlr-service"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "fastnlr",
  "serde",
+ "tempfile",
 ]
 
 [[package]]

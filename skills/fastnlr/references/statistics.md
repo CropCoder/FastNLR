@@ -10,6 +10,9 @@
   仅统计至少产生一个 motif 的序列。旧 `sequence_count` 保留兼容，当前等于 assembly 计数。
 - **每染色体统计**：`motifs`、`nlrs`、`complete_nlrs` 三项。
 - **plant class**：DNA 模式必须声明 monocot 或 dicot，TIR 阈值与 TIR-only 过滤规则随其变化。
+- **TIR 阈值**：`tir_accept_p` 是通用 `motif_accept_p` 之后的附加过滤，必须不大于后者；
+  更宽松的 TIR 阈值会被拒绝。
+- **取消与 checkpoint**：交互式取消不保存 checkpoint；checkpoint 只代表完整、未中断的扫描。
 
 报告召回/精确率等指标时，需同时说明金标准口径；不同金标准的绝对召回率不可直接比较。
 

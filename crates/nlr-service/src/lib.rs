@@ -387,4 +387,29 @@ mod tests {
         assert_eq!(*state.phase.lock().unwrap(), JobPhase::Canceled);
         assert!(state.outputs.lock().unwrap().is_none());
     }
+
+    #[test]
+    fn canceled_genome_execution_does_not_write_a_checkpoint() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let input = tmp.path().join("input.fa");
+        std::fs::write(&input, format!(">chr1\n{}\n", "ACGT".repeat(40))).unwrap();
+        let checkpoint = tmp.path().join("ckpt");
+        let mut config = nlr_cli::RunConfig::new(input, None, None);
+        config.fragment_length = 40;
+        config.overlap = 10;
+        config.threads = 1;
+        config.seqs_per_thread = 1;
+        config.checkpoint_dir = Some(checkpoint.clone());
+        let job = GenomeJob {
+            config,
+            output_dir: tmp.path().join("output"),
+            prefix: "input".to_string(),
+            flank: 2000,
+        };
+
+        let outcome = execute_genome(&job, |_, _| true, |_| {});
+        assert!(matches!(outcome, Err(ExecutionError::Canceled)));
+        assert!(!checkpoint.join("manifest.json").exists());
+        assert!(!checkpoint.join("motifs.tsv").exists());
+    }
 }

@@ -27,6 +27,30 @@ function matchedVersion(relativePath, pattern, label) {
   return match[1].replace(/^v/, "");
 }
 
+function pathDependencyVersions() {
+  const versions = {};
+  const ignored = new Set(["node_modules", "target", "dist", ".git"]);
+  const visit = (relativeDir) => {
+    for (const entry of fs.readdirSync(path.join(repoRoot, relativeDir), {
+      withFileTypes: true,
+    })) {
+      if (ignored.has(entry.name)) continue;
+      const relativePath = path.posix.join(relativeDir, entry.name);
+      if (entry.isDirectory()) {
+        visit(relativePath);
+      } else if (entry.name === "Cargo.toml") {
+        for (const match of read(relativePath).matchAll(
+          /= \{ path = "[^"]+", version = "([^"]+)" \}/g,
+        )) {
+          versions[`${relativePath}: path dependency`] = match[1];
+        }
+      }
+    }
+  };
+  visit(".");
+  return versions;
+}
+
 const jsonVersions = {
   "app/package.json": JSON.parse(read("app/package.json")).version,
   "app/package-lock.json": JSON.parse(read("app/package-lock.json")).version,
@@ -56,9 +80,29 @@ const textVersions = {
     /version="\$\{1:-v([0-9]+\.[0-9]+\.[0-9]+)\}"/,
     "default Unix installer version",
   ),
+  "conda/fastnlr/meta.yaml": matchedVersion(
+    "conda/fastnlr/meta.yaml",
+    /{% set version = "([0-9]+\.[0-9]+\.[0-9]+)" %}/,
+    "conda recipe version",
+  ),
+  "app/src/lib/bridge.ts": matchedVersion(
+    "app/src/lib/bridge.ts",
+    /version: "([0-9]+\.[0-9]+\.[0-9]+)"/,
+    "browser runtime fallback version",
+  ),
+  "app/src/components/AppShell.tsx": matchedVersion(
+    "app/src/components/AppShell.tsx",
+    /\?\? "([0-9]+\.[0-9]+\.[0-9]+)"/,
+    "desktop footer fallback version",
+  ),
 };
 
-const versions = { ...jsonVersions, ...cargoVersions, ...textVersions };
+const versions = {
+  ...jsonVersions,
+  ...cargoVersions,
+  ...textVersions,
+  ...pathDependencyVersions(),
+};
 const expected = process.argv[2]?.replace(/^v/, "");
 const unique = new Set(Object.values(versions));
 
