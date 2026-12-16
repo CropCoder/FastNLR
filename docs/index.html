@@ -645,7 +645,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
   <div class="wrap nav-inner">
     <a href="#top" class="logo" aria-label="FastNLR home">
       FastNLR
-      <span class="ver">v2.0.4</span>
+      <span class="ver">v2.1.0</span>
     </a>
     <div class="nav-links">
       <div class="nav-group">
@@ -754,21 +754,22 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
     <div class="term reveal">
       <div class="term-bar">
         <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-        <span class="title">fastnlr 2.0.4 — strand-isolated assembly</span>
+        <span class="title">fastnlr 2.1.0 — joint DNA + GFF3 comparison</span>
       </div>
       <div class="term-body">
-        <span class="p">$</span> <span class="cmd">fastnlr -i TAIR12_genomic.fna -o results -t 8 --plant-class dicot</span><br/>
+        <span class="p">$</span> <span class="cmd">fastnlr -i TAIR12_genomic.fna --gff TAIR12.gff -o results -t 32 --plant-class dicot</span><br/>
         <span class="c"># TAIR12 · 142.5 Mb genome · built-in motifs</span><br/>
         <span class="p">[INFO]</span> flexible seeding · min_nbarc = 3<br/>
         <span class="ok">[OK]</span> 7,918 fragments scanned across 5 chromosomes<br/>
-        <span class="ok">[OK]</span> 4,929 motifs assembled into 210 NLR loci<br/>
-        <span class="ok">[OK]</span> HMM N-terminal annotation · 2 loci updated<br/>
-        <span class="ok">[OK]</span> 9 result files written to <span class="cmd">results/</span><br/>
-        <span class="p">Done in <span class="hl">43.6 s</span> · peak RSS <span class="hl">162 MB</span></span><span class="cursor"></span>
+        <span class="ok">[OK]</span> 4,929 motifs assembled into 210 DNA NLR loci<br/>
+        <span class="ok">[OK]</span> 26,867 genes translated into 199 GFF3 NLR genes<br/>
+        <span class="ok">[OK]</span> Rule V2 comparison · 197 shared / 13 DNA-only / 3 GFF3-only<br/>
+        <span class="ok">[OK]</span> 22 result files written to <span class="cmd">results/</span><br/>
+        <span class="p">Done in <span class="hl">25.5 s</span> · peak RSS <span class="hl">609 MB</span></span><span class="cursor"></span>
         <div class="term-stats" aria-label="TAIR12 run results">
-          <div class="term-stat"><strong>210</strong><span>NLR loci</span></div>
-          <div class="term-stat"><strong>4,929</strong><span>Motifs</span></div>
-          <div class="term-stat"><strong>43.6 s</strong><span>Wall time</span></div>
+          <div class="term-stat"><strong>210</strong><span>DNA loci</span></div>
+          <div class="term-stat"><strong>199</strong><span>GFF3 genes</span></div>
+          <div class="term-stat"><strong>197</strong><span>Shared loci</span></div>
         </div>
       </div>
     </div>
@@ -794,7 +795,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>Windows</h3>
         <span class="platform-meta">x64</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/FastNLR_2.0.4_x64-Windows-setup.exe">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/FastNLR_2.1.0_x64-Windows-setup.exe">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -807,7 +808,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>macOS</h3>
         <span class="platform-meta">Apple Silicon</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/FastNLR_2.0.4_macos_ARM.dmg">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/FastNLR_2.1.0_macos_ARM.dmg">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -828,7 +829,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         </div>
         <h3>Linux</h3>
         <span class="platform-meta">x86_64</span>
-        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz">
+        <a class="download-button" href="https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz">
           Download
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -862,9 +863,9 @@ fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> res
         <pre id="code-binary"><span class="c"># Linux x86_64 binaries target glibc 2.17+, so they run on
 # CentOS 7 / RHEL 8 / Debian 11 / Ubuntu 20.04 and newer.</span>
 <span class="c"># Download from Releases, then:</span>
-curl -L -o fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz \
-  <span class="opt">https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz</span>
-tar -xzf fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz
+curl -L -o fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz \
+  <span class="opt">https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz</span>
+tar -xzf fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz
 ./fastnlr --version
 
 <span class="c"># Annotate a genome (prefix-derived subfiles)</span>
@@ -928,8 +929,8 @@ cargo build --release
         <code>source data/motif_library_rnl_tir/flags.sh  # adds 8 motifs</code>
       </div>
       <div class="usage-item reveal">
-        <div class="u-label">GFF3-guided protein mode</div>
-        <code>fastnlr -i genome.fasta --gff annotation.gff3 -o annotation_results</code>
+        <div class="u-label">DNA + GFF3 joint comparison</div>
+        <code>fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot</code>
       </div>
     </div>
 
@@ -946,13 +947,13 @@ cargo build --release
         <button class="ref-tab" type="button" role="tab" id="cli-tab-runtime" aria-selected="false" aria-controls="cli-panel-runtime" data-ref="runtime" tabindex="-1">Runtime</button>
         <button class="ref-tab" type="button" role="tab" id="cli-tab-seeding" aria-selected="false" aria-controls="cli-panel-seeding" data-ref="seeding" tabindex="-1">Seeding &amp; thresholds</button>
         <button class="ref-tab" type="button" role="tab" id="cli-tab-library" aria-selected="false" aria-controls="cli-panel-library" data-ref="library" tabindex="-1">Custom library</button>
-        <button class="ref-tab" type="button" role="tab" id="cli-tab-protein" aria-selected="false" aria-controls="cli-panel-protein" data-ref="protein" tabindex="-1">GFF3 mode</button>
+        <button class="ref-tab" type="button" role="tab" id="cli-tab-protein" aria-selected="false" aria-controls="cli-panel-protein" data-ref="protein" tabindex="-1">Joint GFF3 mode</button>
       </div>
 
       <div class="ref-panel" id="cli-panel-input" role="tabpanel" aria-labelledby="cli-tab-input">
         <div class="option-grid">
           <div class="option-card"><div class="opt-head"><code>-i &lt;genome.fasta&gt;</code><span class="opt-badge required">Required</span></div><p>Genome FASTA input, optionally gzip-compressed. IDs must be unique and every record non-empty; lowercase DNA is supported.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--gff &lt;annotation.gff3&gt;</code><span class="opt-badge">Optional</span></div><p>Use GFF3 gene models instead of six-frame scanning. The longest CDS transcript is selected per gene.</p></div>
+          <div class="option-card"><div class="opt-head"><code>--gff &lt;annotation.gff3&gt;</code><span class="opt-badge">Optional</span></div><p>After the DNA genome stage, run GFF3-guided protein classification and write a Rule V2 comparison. <code>--plant-class</code> remains required.</p></div>
           <div class="option-card"><div class="opt-head"><code>-o &lt;OUTPUT.DIR&gt;</code><span class="opt-badge required">Required</span></div><p>Output directory. It is created if missing, and the input filename becomes the output prefix.</p></div>
           <div class="option-card"><div class="opt-head"><code>-x &lt;mot.txt&gt;</code><span class="opt-badge default">Built-in</span></div><p>Optional PWM profile. The standard profile is embedded when omitted.</p></div>
           <div class="option-card"><div class="opt-head"><code>-y &lt;store.txt&gt;</code><span class="opt-badge default">Built-in</span></div><p>Optional CDF profile paired with the custom PWM file.</p></div>
@@ -991,7 +992,7 @@ cargo build --release
 
       <div class="ref-panel" id="cli-panel-protein" role="tabpanel" aria-labelledby="cli-tab-protein" hidden>
         <div class="option-grid">
-          <div class="option-card"><div class="opt-head"><code>--gff &lt;FILE&gt;</code><span class="opt-badge protein">Mode</span></div><p>Parse plain or gzipped GFF3, extract CDS and classify translated proteins with ordered HMM-only evidence. PWM and DNA-only flags are rejected.</p></div>
+          <div class="option-card"><div class="opt-head"><code>--gff &lt;FILE&gt;</code><span class="opt-badge protein">Joint mode</span></div><p>Complete DNA first, then parse plain or gzipped GFF3, extract CDS, classify proteins with ordered HMM evidence, and write comparison summaries and lists. GFF3 scan failures fall back to DNA-only success with a warning.</p></div>
           <div class="option-card"><div class="opt-head"><code>--hmm &lt;FILE&gt;</code><span class="opt-badge protein">Repeatable</span></div><p>Add or override HMM models by accession; each file may contain multiple models.</p></div>
         </div>
       </div>
@@ -1025,7 +1026,7 @@ cargo build --release
         <details class="output-snippet">
           <summary>Show GFF2 header example</summary>
           <pre>##gff-version 2
-##source-version FastNLR V2.0.4
+##source-version FastNLR V2.1.0
 ##date 2026-11-09 14:53:40
 ##Type DNA</pre>
         </details>
@@ -1033,7 +1034,7 @@ cargo build --release
 
       <div class="output-group">
         <div class="output-group-head">
-          <div><div class="output-kicker">GFF3-guided mode</div><h4>Gene protein classification results</h4></div>
+          <div><div class="output-kicker">Joint mode · GFF3 stage</div><h4>Gene protein classification results</h4></div>
           <span class="output-count">9 files</span>
         </div>
         <div class="output-grid">
@@ -1046,6 +1047,19 @@ cargo build --release
           <div class="output-card protein"><code>&lt;prefix&gt;.gff.skipped.tsv</code><p>Models skipped because of missing contigs or invalid structures.</p></div>
           <div class="output-card protein"><code>&lt;prefix&gt;.gff.summary.txt</code><p>Human-readable run and classification summary.</p></div>
           <div class="output-card protein"><code>&lt;prefix&gt;.gff.summary.json</code><p>Machine-readable counts and domain model metadata.</p></div>
+        </div>
+      </div>
+
+      <div class="output-group">
+        <div class="output-group-head">
+          <div><div class="output-kicker">Joint mode</div><h4>DNA versus GFF3 comparison</h4></div>
+          <span class="output-count">4 files</span>
+        </div>
+        <div class="output-grid">
+          <div class="output-card protein"><code>&lt;prefix&gt;.comparison.summary.json</code><p>Rule V2 metadata, unique-locus counts, rates, reciprocal 50% sensitivity, family agreement, and per-sequence metrics.</p></div>
+          <div class="output-card protein"><code>&lt;prefix&gt;.comparison.summary.txt</code><p>Human-readable counts, percentages, reference notice, and generated file list.</p></div>
+          <div class="output-card protein"><code>&lt;prefix&gt;.comparison.loci.tsv</code><p>One row per unique DNA locus and GFF3 NLR gene with shared/potential/missed status.</p></div>
+          <div class="output-card protein"><code>&lt;prefix&gt;.comparison.pairs.tsv</code><p>All primary same-sequence overlap pairs with overlap length and family-match flags.</p></div>
         </div>
       </div>
     </div>
@@ -1092,8 +1106,8 @@ cargo build --release
         <div class="card-icon">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h10M4 17h13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </div>
-        <h3>GFF3-guided protein mode</h3>
-        <p>Add <code>--gff</code> to select the longest CDS transcript per annotated gene, translate it from the genome, and classify the protein with 23 bundled Pfam HMMs. LRR is accepted as C-terminal evidence only when it lies after NB-ARC. <code>--hmm</code> adds your own models.</p>
+        <h3>DNA + GFF3 comparison mode</h3>
+        <p>Add <code>--gff</code> to complete DNA first, then translate the longest CDS transcript per gene and classify proteins with 23 bundled Pfam HMMs. FastNLR writes Rule V2 shared/unique counts, rates, and locus/pair lists while keeping LRR as C-terminal evidence only after NB-ARC.</p>
       </div>
 
       <div class="card reveal">
@@ -1125,7 +1139,7 @@ cargo build --release
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3v6m0 0 4 4m-4-4-4 4M5 21h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <h3>HMM-assisted N-terminal domains</h3>
-        <p>When the PWM library does not identify a CC/TIR domain, the locus is checked with the bundled HMMER profiles also used in GFF3-guided protein mode. HMM hits fill the missing N-terminal domain instead of leaving a bare <code>NBARC-LRR</code>.</p>
+        <p>When the PWM library does not identify a CC/TIR domain, the locus is checked with the bundled HMMER profiles also used in the GFF3 comparison stage. HMM hits fill the missing N-terminal domain instead of leaving a bare <code>NBARC-LRR</code>.</p>
       </div>
 
       <div class="card reveal">
@@ -1341,6 +1355,14 @@ fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> out
       <p class="lead">Release timeline of FastNLR with a short summary of what changed in each version.</p>
     </div>
     <div class="timeline">
+      <div class="tl-item major reveal">
+        <span class="tl-dot"></span>
+        <div class="tl-head">
+          <span class="tl-version">v2.1.0</span>
+          <span class="tl-date">2026-12-16</span>
+        </div>
+        <p class="tl-desc">Run DNA and GFF3-guided classification as one ordered workflow, then write Rule V2 shared/unique counts, reciprocal 50% sensitivity, family agreement, and locus/pair lists across the CLI and desktop app.</p>
+      </div>
       <div class="tl-item major reveal">
         <span class="tl-dot"></span>
         <div class="tl-head">

@@ -20,13 +20,36 @@ import { cancelJob } from "../lib/bridge";
 import { formatElapsed } from "../lib/format";
 import { useAppStore } from "../store/appStore";
 
-const phaseOrder = ["Pending", "ParsingAnnotation", "Scanning", "Writing", "Completed"] as const;
+const genomeOrder = ["Pending", "Scanning", "Writing", "Completed"] as const;
+const combinedOrder = [
+  "Pending",
+  "GenomeScanning",
+  "GenomeWriting",
+  "AnnotationParsing",
+  "AnnotationScanning",
+  "AnnotationWriting",
+  "Comparing",
+  "Completed",
+] as const;
+const legacyAnnotationOrder = [
+  "Pending",
+  "ParsingAnnotation",
+  "Scanning",
+  "Writing",
+  "Completed",
+] as const;
 
 const phaseCopy: Record<string, string> = {
   Pending: "Waiting for the execution thread",
   ParsingAnnotation: "Parsing GFF3 and selecting the longest CDS transcript per gene",
   Scanning: "Scanning sequence fragments and assembling loci",
   Writing: "Writing output tables, sequences, and summaries",
+  GenomeScanning: "Running the DNA six-frame scan, assembly, and locus finalization",
+  GenomeWriting: "Writing the completed DNA loci, sequences, and statistics",
+  AnnotationParsing: "Parsing GFF3 and selecting the longest CDS transcript per gene",
+  AnnotationScanning: "Translating genes and scanning 23 Pfam HMMs with Pfam GA thresholds",
+  AnnotationWriting: "Writing GFF3 gene, domain, and NLR annotation results",
+  Comparing: "Comparing DNA and GFF3 results under NLR-Locus-Accuracy-Rule-V2",
   Completed: "All output files are ready",
   Failed: "The annotation pipeline failed",
   Canceled: "The run was canceled",
@@ -80,12 +103,32 @@ export function RunMonitorPage() {
   const total = entry.estimatedTotal;
   const progress = total > 0 ? Math.min(100, (scanned / total) * 100) : null;
   const terminal = status === "Failed" || status === "Canceled";
-  const phaseIndex = Math.max(0, phaseOrder.indexOf(phase as (typeof phaseOrder)[number]));
+  const phaseOrder: readonly string[] =
+    entry.mode === "combined"
+      ? combinedOrder
+      : entry.mode === "annotation"
+        ? legacyAnnotationOrder
+        : genomeOrder;
+  const phaseIndex = Math.max(0, phaseOrder.indexOf(phase));
+  const modeLabel =
+    entry.mode === "combined"
+      ? "DNA + GFF3 joint analysis"
+      : entry.mode === "annotation"
+        ? "Legacy GFF3 annotation"
+        : "Genome annotation";
+  const progressUnit =
+    phase === "GenomeScanning" || phase === "Scanning"
+      ? "fragments"
+      : phase === "AnnotationParsing" ||
+          phase === "AnnotationScanning" ||
+          phase === "ParsingAnnotation"
+        ? "genes"
+        : null;
 
   async function requestCancel() {
     if (!activeRun || cancelRequested) return;
     const confirmed = window.confirm(
-      "Cancel this annotation run? Partial scan results will not be written.",
+      "Cancel this run? The current stage will stop; completed DNA outputs are not rolled back.",
     );
     if (!confirmed) return;
     setCancelRequested(await cancelJob(activeRun.jobId));
@@ -96,7 +139,7 @@ export function RunMonitorPage() {
       <PageHeader
         eyebrow="Run monitor"
         title={entry.inputName}
-        description={`${activeRun.mode === "genome" ? "Genome annotation" : "GFF3 protein annotation"} writing to ${activeRun.outputDir}`}
+        description={`${modeLabel} writing to ${activeRun.outputDir}`}
         actions={<StatusBadge status={status} phase={phase} />}
       />
 
@@ -127,8 +170,12 @@ export function RunMonitorPage() {
           <div>
             <h2>Pipeline progress</h2>
             <p>
-              {scanned.toLocaleString()} {entry.mode === "genome" ? "fragments" : "genes"} processed
-              {total > 0 ? ` of approximately ${total.toLocaleString()}` : ""}
+              {progressUnit
+                ? `${scanned.toLocaleString()} ${progressUnit} processed`
+                : "Current stage has no per-item progress counter"}
+              {total > 0 && progressUnit
+                ? ` of approximately ${total.toLocaleString()}`
+                : ""}
             </p>
           </div>
           <strong>{progress == null ? "—" : `${progress.toFixed(1)}%`}</strong>
@@ -172,6 +219,7 @@ export function RunMonitorPage() {
       </div>
 
       {entry.error ? <div className="alert error">{entry.error}</div> : null}
+      {entry.warning ? <div className="alert warning">{entry.warning}</div> : null}
 
       <div className="monitor-actions">
         <button className="btn ghost" onClick={() => navigate("/new")}>

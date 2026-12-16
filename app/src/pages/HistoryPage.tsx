@@ -58,7 +58,7 @@ export function HistoryPage() {
           <EmptyState
             icon={<History size={32} />}
             title="No annotation runs yet"
-            description="Start a genome or GFF3-guided analysis and its local summary will appear here."
+            description="Start a genome or DNA + GFF3 joint analysis and its local summary will appear here."
             action={
               <button className="btn primary" onClick={() => navigate("/new")}>
                 <Play size={16} />
@@ -91,14 +91,23 @@ export function HistoryPage() {
                       <Clock3 size={14} />
                       {formatDate(entry.startedAt)}
                     </span>
-                    <span>{entry.mode === "genome" ? "Genome mode" : "GFF3 mode"}</span>
+                    <span>
+                      {entry.mode === "genome"
+                        ? "Genome mode"
+                        : entry.mode === "combined"
+                          ? "DNA + GFF3"
+                          : "Legacy GFF3"}
+                    </span>
                     <span>
                       {entry.resultCount == null
                         ? `${entry.scanned.toLocaleString()} processed`
-                        : `${entry.resultCount.toLocaleString()} NLR candidates`}
+                        : entry.mode === "annotation"
+                          ? `${entry.resultCount.toLocaleString()} NLR genes`
+                          : `${entry.resultCount.toLocaleString()} DNA NLR candidates`}
                     </span>
                   </div>
                   {entry.error ? <p className="history-error">{entry.error}</p> : null}
+                  {entry.warning ? <p className="history-warning">{entry.warning}</p> : null}
                 </div>
                 <div className="history-actions">
                   {isActive ? (

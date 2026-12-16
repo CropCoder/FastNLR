@@ -16,7 +16,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use clap::Parser;
-use nlr_cli::{derive_genome_prefix, run_with_progress, AnnotationConfig, RunConfig};
+use nlr_cli::{
+    derive_genome_prefix, run_combined_tracked, run_with_progress, AnnotationConfig,
+    CombinedConfig, CombinedPhase, CombinedRunError, RunConfig, RunControl,
+};
 
 /// Valid log-level values (for --log-level validation and hints).
 const VALID_LOG_LEVELS: [&str; 5] = ["trace", "debug", "info", "warn", "error"];
@@ -50,7 +53,7 @@ fn print_no_args_help() {
         "\n\nFastNLR: high-speed, accurate NLR immune-receptor locus annotation for plant genomes.\n\n\
          Key parameters:\n  \
          -i INPUT.genomic.fasta   Input genome FASTA (gzip allowed)\n  \
-         --gff GFF3               Optional GFF3 annotation for gene-protein mode\n  \
+         --gff GFF3               Optional GFF3 annotation: DNA + GFF3 + comparison\n  \
          -o OUTPUT.DIR            Output directory\n  \
          -t THREADS               Thread count\n  \
          --plant-class CLASS      Required DNA-mode preset: monocot or dicot\n  \
@@ -79,7 +82,7 @@ fn print_no_args_help() {
     about = "FastNLR: high-speed, accurate NLR immune-receptor locus annotation for plant genomes.\n\n\
               Key parameters:\n  \
               -i INPUT.genomic.fasta   Input genome FASTA (gzip allowed)\n  \
-              --gff GFF3               Optional GFF3 annotation for gene-protein mode\n  \
+              --gff GFF3               Optional GFF3 annotation: DNA + GFF3 + comparison\n  \
               -o OUTPUT.DIR            Output directory\n  \
               -t THREADS               Thread count\n  \
               --plant-class CLASS      Required DNA-mode preset: monocot or dicot\n  \
@@ -88,13 +91,14 @@ fn print_no_args_help() {
               --relaxed-seed           Relaxed seeding for divergent NLRs",
     long_about = "FastNLR scans six-frame translations of an input FASTA for amino-acid motifs,\n\
                   assembles complete and partial NLR loci, and writes multi-format outputs.\n\
-                  With --gff, FastNLR instead translates the longest CDS transcript per gene\n\
-                  and classifies the resulting proteins using ordered HMM domain evidence only.",
+                  With --gff, FastNLR first completes the DNA genome-mode run, then translates\n\
+                  the longest CDS transcript per annotated gene, classifies proteins with ordered\n\
+                  HMM evidence, and writes a Rule V2 comparison of both result sets.",
     after_long_help = "Examples:\n  \
         # Full default run (writes the complete output set)\n  \
         fastnlr -i genome.fasta -o results --plant-class dicot\n\n  \
-  # GFF3-guided protein annotation (no six-frame translation)\n  \
-  fastnlr -i genome.fasta --gff annotation.gff3 -o annotation_results\n\n  \
+  # DNA + GFF3 joint run and Rule V2 comparison\n  \
+  fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot\n\n  \
         # Multithreading\n  \
         fastnlr -i genome.fasta -o results --plant-class dicot -t 8\n\n  \
         # Checkpoint resume\n  \
@@ -112,9 +116,9 @@ struct Cli {
     )]
     input: PathBuf,
 
-    /// Optional GFF3 annotation. When supplied, FastNLR translates the longest CDS
-    /// transcript per gene instead of performing six-frame genome scanning.
-    #[arg(long, value_name = "GFF3", help_heading = "Input (required)")]
+    /// Optional GFF3 annotation. When supplied, FastNLR completes the DNA genome-mode
+    /// run first, then runs GFF3-guided protein classification and writes a comparison.
+    #[arg(long, value_name = "GFF3", help_heading = "Input (optional)")]
     gff: Option<PathBuf>,
 
     // ===== Motif config (optional, built-in by default) =====
@@ -142,14 +146,14 @@ struct Cli {
     )]
     output_dir: PathBuf,
 
-    /// Flanking bases for loci sequence extraction (default 2000; genome mode only)
+    /// Flanking bases for DNA loci sequence extraction (default 2000; DNA stage)
     #[arg(long, value_name = "BP", help_heading = "Output")]
     flank: Option<u64>,
 
     // ===== GFF3 annotation mode =====
-    /// Extra HMM domain models for GFF3 mode (repeatable, may hold multiple models per file).
+    /// Extra HMM domain models for the GFF3 stage (repeatable, may hold multiple models per file).
     /// A model with the same accession replaces the built-in one; new accessions are added.
-    #[arg(long = "hmm", value_name = "FILE", num_args = 1.., help_heading = "GFF3 annotation mode")]
+    #[arg(long = "hmm", value_name = "FILE", num_args = 1.., help_heading = "GFF3 comparison (requires --gff)")]
     hmm: Vec<PathBuf>,
 
     // ===== Performance tuning =====
@@ -157,7 +161,7 @@ struct Cli {
     #[arg(short = 't', help_heading = "Performance tuning")]
     threads: Option<usize>,
 
-    /// Per-thread batch size (fragments; default 1000; affects memory and load granularity)
+    /// Batch size for DNA fragments and GFF3 genes (default 1000; affects memory and load granularity)
     #[arg(
         short = 'n',
         default_value_t = 1000,
@@ -180,22 +184,22 @@ struct Cli {
     log_level: String,
 
     // ===== NLR recall enhancements =====
-    /// Final PWM motif-accept p-value threshold (default 1e-5; genome mode only).
+    /// Final PWM motif-accept p-value threshold (default 1e-5; DNA stage, including joint mode).
     /// Increase (e.g. 1e-3) to improve recall for highly divergent NLRs
     /// (helper NLR/RNL such as ADR1 or NRG1), at the cost of more weak hits.
     #[arg(long, help_heading = "NLR recall enhancements")]
     motif_accept_p: Option<f64>,
 
-    /// PWM motif prefilter p-value threshold (default 1e-4; genome mode only).
+    /// PWM motif prefilter p-value threshold (default 1e-4; DNA stage, including joint mode).
     #[arg(long, help_heading = "NLR recall enhancements")]
     motif_prelim_p: Option<f64>,
 
-    /// TIR 专属显著性阈值（默认 1e-7，基因组模式）：必须 <= --motif-accept-p。
+    /// Additional TIR motif significance threshold (default plant-class preset; must be <= --motif-accept-p).
     #[arg(long, value_name = "P", help_heading = "NLR recall enhancements")]
     tir_accept_p: Option<f64>,
 
-    /// 植物类型（DNA 模式必选）：monocot 或 dicot。决定 TIR motif 阈值与
-    /// TIR-only 位点过滤参数；--tir-accept-p 仍可覆盖显著性阈值。
+    /// Plant class required for the DNA stage: monocot or dicot. Controls TIR thresholds
+    /// and TIR-only locus filtering; --tir-accept-p can still override the TIR cutoff.
     #[arg(
         long = "plant-class",
         value_name = "CLASS",
@@ -261,11 +265,6 @@ fn main() {
         std::process::exit(1);
     }
 
-    if cli.gff.is_some() {
-        run_annotation_mode(&cli, start);
-        return;
-    }
-
     let mut config = RunConfig::new(cli.input.clone(), cli.mot.clone(), cli.store.clone());
     if let Some(t) = cli.threads {
         config.threads = t;
@@ -305,6 +304,24 @@ fn main() {
     // Progress bar with a rough fragment-total estimate.
     let estimated_fragments =
         estimate_total_fragments(&cli.input, config.fragment_length, config.overlap);
+    if let Some(gff) = cli.gff.clone() {
+        let mut annotation_config = AnnotationConfig::new(cli.input.clone(), gff);
+        if let Some(t) = cli.threads {
+            annotation_config.threads = t;
+        }
+        annotation_config.batch = cli.seqs_per_thread;
+        annotation_config.hmm_files = cli.hmm.clone();
+        print_combined_config(&cli, &annotation_config, &prefix);
+        run_combined_mode(
+            &cli,
+            config.clone(),
+            annotation_config,
+            &prefix,
+            estimated_fragments,
+            start,
+        );
+        return;
+    }
     let pb = make_progress_bar(&cli.progress, estimated_fragments);
 
     match run_with_progress(&config, pb.as_ref()) {
@@ -358,46 +375,75 @@ fn main() {
     }
 }
 
-/// GFF3 注释模式入口：基因组 + GFF3 → CDS → 蛋白 → HMMER → 写完整结果集。
-fn run_annotation_mode(cli: &Cli, start: Instant) {
-    let gff = cli.gff.clone().expect("run_annotation_mode requires --gff");
-    let mut config = AnnotationConfig::new(cli.input.clone(), gff);
-    if let Some(t) = cli.threads {
-        config.threads = t;
-    }
-    config.batch = cli.seqs_per_thread;
-    config.hmm_files = cli.hmm.clone();
-
-    let prefix = derive_genome_prefix(&cli.input);
-    tracing::info!(
-        "GFF3 annotation mode: genome={} | gff={} | built-in HMM library={} ({} models) | extra HMM files={} | threads={} | output={}",
-        cli.input.display(),
-        config.gff3.display(),
-        nlr_domain::MODEL_LIBRARY_VERSION,
-        nlr_domain::EMBEDDED_MODELS.len(),
-        cli.hmm.len(),
-        config.threads,
-        cli.output_dir.display()
-    );
-
-    let pb = make_progress_bar(&cli.progress, 0);
-    let result = match nlr_cli::run_annotation_tracked(&config, |progress| {
-        if let Some(pb) = &pb {
-            if pb.length() != Some(progress.estimated_total) {
-                pb.set_length(progress.estimated_total);
+/// DNA + GFF3 联合运行入口。
+fn run_combined_mode(
+    cli: &Cli,
+    genome_config: RunConfig,
+    annotation_config: AnnotationConfig,
+    prefix: &str,
+    estimated_fragments: u64,
+    start: Instant,
+) {
+    let combined = CombinedConfig {
+        genome: genome_config.clone(),
+        annotation: annotation_config,
+        output_dir: cli.output_dir.clone(),
+        prefix: prefix.to_string(),
+        flank: cli.flank.unwrap_or(DEFAULT_FLANK),
+    };
+    let pb = make_progress_bar(&cli.progress, estimated_fragments);
+    let mut last_phase: Option<CombinedPhase> = None;
+    let outcome = run_combined_tracked(&combined, |event| {
+        if last_phase != Some(event.phase) {
+            last_phase = Some(event.phase);
+            tracing::info!("combined phase: {:?}", event.phase);
+            if let Some(pb) = &pb {
+                let length = if event.phase == CombinedPhase::GenomeScanning {
+                    estimated_fragments.max(1)
+                } else if event.total > 0 {
+                    event.total
+                } else {
+                    1
+                };
+                pb.set_length(length);
+                pb.set_position(0);
             }
-            pb.set_position(progress.scanned_fragments);
         }
-        nlr_cli::RunControl::Continue
-    }) {
-        Ok(r) => r,
-        Err(e) => {
+        if let Some(pb) = &pb {
+            let total = if event.phase == CombinedPhase::GenomeScanning && event.total == 0 {
+                estimated_fragments
+            } else {
+                event.total
+            };
+            if total > 0 && pb.length() != Some(total) {
+                pb.set_length(total);
+            }
+            pb.set_position(event.current);
+        }
+        RunControl::Continue
+    });
+
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(error) => {
             if let Some(pb) = &pb {
                 pb.finish_and_clear();
                 eprintln!();
             }
-            print_cli_error(&format!("GFF3 annotation run failed: {}", e));
-            std::process::exit(2);
+            if error.is_canceled() {
+                print_cli_error(&error.to_string());
+                std::process::exit(130);
+            }
+            let exit_code = match error {
+                CombinedRunError::Preflight(_)
+                | CombinedRunError::GenomeScan(_)
+                | CombinedRunError::Canceled => 2,
+                CombinedRunError::GenomeWrite(_)
+                | CombinedRunError::AnnotationWrite(_)
+                | CombinedRunError::Comparison(_) => 3,
+            };
+            print_cli_error(&error.to_string());
+            std::process::exit(exit_code);
         }
     };
     if let Some(pb) = &pb {
@@ -406,28 +452,53 @@ fn run_annotation_mode(cli: &Cli, start: Instant) {
         pb.finish();
     }
 
-    let meta = nlr_cli::annotation_meta(&config, start.elapsed(), result.model_labels.len());
-
-    let written = match nlr_cli::write_annotation_outputs(&cli.output_dir, &prefix, &result, &meta)
-    {
-        Ok(w) => w,
-        Err(e) => {
-            print_cli_error(&format!("output write failed: {}", e));
-            std::process::exit(3);
-        }
-    };
-
-    // 摘要已写入文件，同时打印到 stdout（与 DNA 模式一致）。
-    let summary_path = cli.output_dir.join(format!("{prefix}.gff.summary.txt"));
-    if let Ok(summary) = std::fs::read_to_string(&summary_path) {
-        print!("{summary}");
+    let peak_rss_mb = read_peak_rss_mb();
+    let mut summary = build_summary(
+        cli,
+        &genome_config,
+        &outcome.genome,
+        &outcome.genome_written,
+        outcome.genome_elapsed,
+        peak_rss_mb,
+    );
+    if let Some(failure) = &outcome.gff_failure {
+        summary.push_str(&format!("# GFF3 stage failed\t{failure}\n"));
+        summary.push_str("# comparison\t skipped (DNA-only fallback)\n");
     }
-    let nlr_total = result.records.iter().filter(|r| r.arch.is_nlr).count();
+    let summary_path = output_path(&cli.output_dir, prefix, ".summary.txt");
+    if let Err(error) = std::fs::write(&summary_path, &summary) {
+        tracing::warn!("summary write failed: {error}");
+    }
+
+    if let Some(failure) = &outcome.gff_failure {
+        eprintln!(
+            "warning: GFF3 stage failed; DNA-only results retained and comparison skipped: {failure}"
+        );
+        print!("{summary}");
+        tracing::warn!("combined run completed with DNA-only fallback");
+        return;
+    }
+
+    let comparison_path = output_path(&cli.output_dir, prefix, ".comparison.summary.txt");
+    if let Ok(comparison_summary) = std::fs::read_to_string(&comparison_path) {
+        print!("{comparison_summary}");
+    }
+    let (dna_loci, gff_loci) = match (&outcome.comparison, &outcome.annotation) {
+        (Some(comparison), Some(annotation)) => (
+            comparison.summary.overall.prediction_loci_total,
+            annotation
+                .records
+                .iter()
+                .filter(|record| record.arch.is_nlr)
+                .count(),
+        ),
+        _ => (outcome.genome.nlrs.len(), 0),
+    };
     tracing::info!(
-        "GFF3 annotation complete: {} proteins, {} NLR candidates, {} files written",
-        result.records.len(),
-        nlr_total,
-        written.len()
+        "combined run complete: DNA NLR loci={} | GFF3 NLR genes={} | total elapsed={:.2}s",
+        dna_loci,
+        gff_loci,
+        start.elapsed().as_secs_f64()
     );
 }
 
@@ -575,14 +646,12 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
         if let Err(e) = nlr_cli::TirProfile::parse(plant_class) {
             return Err(e.to_string());
         }
-        if cli.gff.is_none() {
-            let profile = nlr_cli::TirProfile::parse(plant_class).map_err(|e| e.to_string())?;
-            let effective_tir = cli.tir_accept_p.unwrap_or_else(|| profile.tir_accept_p());
-            if effective_tir > motif_accept_p {
-                return Err(format!(
-                    "effective TIR threshold ({effective_tir}) must be <= --motif-accept-p ({motif_accept_p}); --tir-accept-p is an additional filter"
-                ));
-            }
+        let profile = nlr_cli::TirProfile::parse(plant_class).map_err(|e| e.to_string())?;
+        let effective_tir = cli.tir_accept_p.unwrap_or_else(|| profile.tir_accept_p());
+        if effective_tir > motif_accept_p {
+            return Err(format!(
+                "effective TIR threshold ({effective_tir}) must be <= --motif-accept-p ({motif_accept_p}); --tir-accept-p is an additional filter"
+            ));
         }
     }
     if matches!(cli.flexible_seed, Some(0)) || matches!(cli.relaxed_seed, Some(0)) {
@@ -608,10 +677,8 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
         }
     }
 
-    let gff_mode = cli.gff.is_some();
-
-    // DNA 模式播种参数组合校验。柔性播种默认开启，因此 relaxed-seed 必须显式关闭柔性播种。
-    if !gff_mode && cli.no_flexible_seed {
+    // DNA 播种参数组合校验。柔性播种默认开启，因此 relaxed-seed 必须显式关闭柔性播种。
+    if cli.no_flexible_seed {
         if cli.flexible_seed.is_some() {
             return Err(
                 "--flexible-seed 与 --no-flexible-seed 互斥：前者设定阈值，后者关闭柔性播种"
@@ -624,7 +691,7 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
                     .to_string(),
             );
         }
-    } else if !gff_mode && cli.relaxed_seed.is_some() {
+    } else if cli.relaxed_seed.is_some() {
         return Err(
             "--relaxed-seed 与默认开启的柔性播种互斥（播种判定柔性优先，该参数会被忽略）；\
              如需宽松播种请改加 --no-flexible-seed"
@@ -632,8 +699,8 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
         );
     }
 
-    // GFF3 模式：HMM 文件必须存在，DNA 专属参数必须明确拒绝。
-    if gff_mode {
+    // GFF3 阶段：--hmm 只能随 --gff 使用，且文件必须在 DNA 扫描前通过预检。
+    if cli.gff.is_some() {
         for path in &cli.hmm {
             if !path.is_file() {
                 return Err(format!(
@@ -642,66 +709,14 @@ fn validate_inputs(cli: &Cli) -> Result<(), String> {
                 ));
             }
         }
-        let mut conflicts: Vec<&str> = Vec::new();
-        if cli.mot.is_some() {
-            conflicts.push("-x/--mot");
-        }
-        if cli.store.is_some() {
-            conflicts.push("-y/--store");
-        }
-        if cli.motif_accept_p.is_some() {
-            conflicts.push("--motif-accept-p");
-        }
-        if cli.motif_prelim_p.is_some() {
-            conflicts.push("--motif-prelim-p");
-        }
-        if cli.flank.is_some() {
-            conflicts.push("--flank");
-        }
-        if cli.checkpoint.is_some() {
-            conflicts.push("--checkpoint");
-        }
-        if cli.relaxed_seed.is_some() {
-            conflicts.push("--relaxed-seed");
-        }
-        if cli.flexible_seed.is_some() {
-            conflicts.push("--flexible-seed");
-        }
-        if cli.require_ploop {
-            conflicts.push("--require-ploop");
-        }
-        if cli.no_flexible_seed {
-            conflicts.push("--no-flexible-seed");
-        }
-        if cli.tir_accept_p.is_some() {
-            conflicts.push("--tir-accept-p");
-        }
-        if cli.plant_class.is_some() {
-            conflicts.push("--plant-class");
-        }
-        if cli.keep_partial_loci {
-            conflicts.push("--keep-partial-loci");
-        }
-        if !cli.extra_seeds.is_empty() {
-            conflicts.push("--seed-combination");
-        }
-        if !cli.extra_signatures.is_empty() {
-            conflicts.push("--signature");
-        }
-        if !cli.motif_categories.is_empty() {
-            conflicts.push("--motif-category");
-        }
-        if !conflicts.is_empty() {
-            return Err(format!(
-                "--gff 模式使用纯 HMM 分类，不支持 PWM/DNA 专属参数: {}",
-                conflicts.join(", ")
-            ));
-        }
     } else if !cli.hmm.is_empty() {
-        return Err("--hmm 只在 --gff GFF3 注释模式下有效".to_string());
+        return Err("--hmm 只在提供 --gff 的联合模式下有效".to_string());
     }
-    if !gff_mode && cli.plant_class.is_none() {
-        return Err("--plant-class is required in genome mode (monocot|dicot)".to_string());
+    if cli.plant_class.is_none() {
+        return Err(
+            "--plant-class is required because the DNA genome stage always runs (monocot|dicot)"
+                .to_string(),
+        );
     }
 
     // log-level validity.
@@ -812,6 +827,42 @@ fn print_run_config(cli: &Cli, config: &RunConfig) {
         })
         .collect();
     tracing::info!("expected outputs: {}", targets.join(", "));
+}
+
+/// Print the additional GFF3 and comparison outputs expected in combined mode.
+fn print_combined_config(cli: &Cli, config: &AnnotationConfig, prefix: &str) {
+    tracing::info!(
+        "combined mode: gff={} | built-in HMM library={} ({} models) | extra HMM files={} | GFF3 batch={}",
+        config.gff3.display(),
+        nlr_domain::MODEL_LIBRARY_VERSION,
+        nlr_domain::EMBEDDED_MODELS.len(),
+        cli.hmm.len(),
+        config.batch
+    );
+    let suffixes = [
+        ".gff.cds.fasta",
+        ".gff.proteins.fasta",
+        ".gff.domains.tsv",
+        ".gff.genes.tsv",
+        ".gff.nlr.tsv",
+        ".gff.nlr.gff3",
+        ".gff.skipped.tsv",
+        ".gff.summary.json",
+        ".gff.summary.txt",
+        ".comparison.summary.json",
+        ".comparison.summary.txt",
+        ".comparison.loci.tsv",
+        ".comparison.pairs.tsv",
+    ];
+    let targets: Vec<String> = suffixes
+        .iter()
+        .map(|suffix| {
+            output_path(&cli.output_dir, prefix, suffix)
+                .display()
+                .to_string()
+        })
+        .collect();
+    tracing::info!("combined expected outputs: {}", targets.join(", "));
 }
 
 /// 峰值常驻内存（MB）。

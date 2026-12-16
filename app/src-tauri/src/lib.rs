@@ -9,8 +9,9 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
+use nlr_cli::{ComparisonLocusRow, ComparisonPairRow, ComparisonSummary};
 use nlr_report::SummaryReport;
-use nlr_service::{AnnotationJob, GenomeJob, JobSnapshot, RunConfig, Service};
+use nlr_service::{CombinedJob, GenomeJob, JobSnapshot, RunConfig, Service};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -34,6 +35,8 @@ struct RuntimeInfo {
 #[serde(rename_all = "lowercase")]
 enum InputMode {
     Genome,
+    Combined,
+    /// Read-only compatibility for results created by pre-combined releases.
     Annotation,
 }
 
@@ -60,7 +63,7 @@ struct OutputFile {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct GenomeJobRequest {
+struct GenomeOptions {
     input_path: String,
     output_dir: String,
     #[serde(default)]
@@ -103,25 +106,21 @@ struct GenomeJobRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct AnnotationJobRequest {
-    input_path: String,
+struct GenomeJobRequest {
+    #[serde(flatten)]
+    genome: GenomeOptions,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CombinedJobRequest {
+    #[serde(flatten)]
+    genome: GenomeOptions,
     gff_path: String,
-    output_dir: String,
-    #[serde(default)]
-    threads: Option<usize>,
     #[serde(default)]
     batch: Option<usize>,
-    // Retained only to reject pre-1.9.1 PWM fields explicitly.
-    #[serde(default)]
-    motif_accept_p: Option<f64>,
-    #[serde(default)]
-    motif_prelim_p: Option<f64>,
     #[serde(default)]
     hmm_files: Vec<String>,
-    #[serde(default)]
-    mot_file: Option<String>,
-    #[serde(default)]
-    store_file: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -208,6 +207,14 @@ struct AnnotationResults {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct ComparisonResults {
+    summary: ComparisonSummary,
+    loci: Vec<ComparisonLocusRow>,
+    pairs: Vec<ComparisonPairRow>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct RunResults {
     mode: InputMode,
     prefix: String,
@@ -215,6 +222,8 @@ struct RunResults {
     outputs: Vec<OutputFile>,
     genome: Option<SummaryReport>,
     annotation: Option<AnnotationResults>,
+    comparison: Option<ComparisonResults>,
+    warning: Option<String>,
 }
 
 /// 返回桌面端版本、目标和可用逻辑 CPU，供设置页与默认线程数使用。
@@ -257,14 +266,14 @@ fn start_genome_job(state: State<'_, AppState>, request: GenomeJobRequest) -> Re
     Ok(state.service.submit_genome(job))
 }
 
-/// 提交 GFF3 驱动蛋白注释作业。
+/// 提交 DNA + GFF3 联合作业。
 #[tauri::command]
-fn start_annotation_job(
+fn start_combined_job(
     state: State<'_, AppState>,
-    request: AnnotationJobRequest,
+    request: CombinedJobRequest,
 ) -> Result<u64, String> {
-    let job = build_annotation_job(request)?;
-    Ok(state.service.submit_annotation(job))
+    let job = build_combined_job(request)?;
+    Ok(state.service.submit_combined(job))
 }
 
 /// 读取作业快照；前端用约 500 ms 的间隔轮询，避免引入额外事件桥接复杂度。
@@ -285,11 +294,19 @@ fn cancel_job(state: State<'_, AppState>, job_id: u64) -> bool {
 #[tauri::command]
 fn has_existing_results(output_dir: String, prefix: String, mode: InputMode) -> bool {
     let output_dir = Path::new(&output_dir);
-    let filename = match mode {
-        InputMode::Genome => format!("{prefix}.summary.json"),
-        InputMode::Annotation => format!("{prefix}.gff.summary.json"),
-    };
-    output_dir.join(filename).is_file()
+    match mode {
+        InputMode::Genome => output_dir.join(format!("{prefix}.summary.json")).is_file(),
+        InputMode::Combined => [
+            format!("{prefix}.comparison.summary.json"),
+            format!("{prefix}.summary.json"),
+            format!("{prefix}.gff.summary.json"),
+        ]
+        .iter()
+        .any(|filename| output_dir.join(filename).is_file()),
+        InputMode::Annotation => output_dir
+            .join(format!("{prefix}.gff.summary.json"))
+            .is_file(),
+    }
 }
 
 /// 从现有输出目录加载结果，支持应用重启后的历史记录回看。
@@ -301,6 +318,10 @@ async fn load_results(request: ResultRequest) -> Result<RunResults, String> {
 }
 
 fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
+    build_genome_job_from_options(request.genome)
+}
+
+fn build_genome_job_from_options(request: GenomeOptions) -> Result<GenomeJob, String> {
     let input_path = PathBuf::from(&request.input_path);
     validate_input(&input_path, InputMode::Genome)?;
     if request.relaxed_seed.is_some() && !request.no_flexible_seed {
@@ -317,7 +338,7 @@ fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
     let plant_class = request
         .plant_class
         .as_deref()
-        .ok_or_else(|| "plantClass is required in genome mode".to_string())?;
+        .ok_or_else(|| "plantClass is required for the DNA genome stage".to_string())?;
     let profile = nlr_cli::TirProfile::parse(plant_class)
         .map_err(|error| format!("invalid plantClass: {error}"))?;
     config.tir_profile = profile;
@@ -365,39 +386,41 @@ fn build_genome_job(request: GenomeJobRequest) -> Result<GenomeJob, String> {
     })
 }
 
-fn build_annotation_job(request: AnnotationJobRequest) -> Result<AnnotationJob, String> {
-    if request.motif_accept_p.is_some()
-        || request.motif_prelim_p.is_some()
-        || request.mot_file.is_some()
-        || request.store_file.is_some()
-    {
-        return Err(
-            "GFF3 annotation mode uses HMM-only classification; PWM fields are not supported"
-                .to_string(),
-        );
-    }
-    let input_path = PathBuf::from(&request.input_path);
-    validate_input(&input_path, InputMode::Annotation)?;
-    let gff_path = PathBuf::from(&request.gff_path);
+fn build_combined_job(request: CombinedJobRequest) -> Result<CombinedJob, String> {
+    let CombinedJobRequest {
+        genome,
+        gff_path,
+        batch,
+        hmm_files,
+    } = request;
+    let gff_path = PathBuf::from(gff_path);
     validate_gff(&gff_path)?;
-    let mut config = nlr_cli::AnnotationConfig::new(input_path, gff_path);
-    if let Some(threads) = request.threads {
-        config.threads = threads;
+    if batch == Some(0) {
+        return Err("GFF3 batch size must be greater than 0".to_string());
     }
-    if let Some(batch) = request.batch {
-        config.batch = batch;
+    for path in &hmm_files {
+        if !Path::new(path).is_file() {
+            return Err(format!("custom HMM file does not exist: {path}"));
+        }
     }
-    config.hmm_files = request.hmm_files.into_iter().map(PathBuf::from).collect();
-    config
+    let mut annotation =
+        nlr_cli::AnnotationConfig::new(PathBuf::from(&genome.input_path), gff_path);
+    if let Some(batch) = batch {
+        annotation.batch = batch;
+    }
+    annotation.hmm_files = hmm_files.into_iter().map(PathBuf::from).collect();
+    annotation
         .validate()
-        .map_err(|e| format!("invalid GFF3 annotation parameters: {e}"))?;
-    let output_dir = PathBuf::from(&request.output_dir);
-    fs::create_dir_all(&output_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+        .map_err(|e| format!("invalid GFF3 parameters: {e}"))?;
+    let genome_job = build_genome_job_from_options(genome)?;
+    annotation.threads = genome_job.config.threads;
 
-    Ok(AnnotationJob {
-        prefix: nlr_cli::derive_genome_prefix(Path::new(&request.input_path)),
-        config,
-        output_dir,
+    Ok(CombinedJob {
+        genome: genome_job.config,
+        annotation,
+        output_dir: genome_job.output_dir,
+        prefix: genome_job.prefix,
+        flank: genome_job.flank,
     })
 }
 
@@ -418,14 +441,45 @@ fn load_results_blocking(request: &ResultRequest) -> Result<RunResults, String> 
         ));
     }
 
-    let (genome, annotation) = match request.mode {
+    let (genome, annotation, comparison, warning) = match request.mode {
         InputMode::Genome => (
             Some(read_genome_results(&output_dir, &request.prefix)?),
             None,
+            None,
+            None,
         ),
+        InputMode::Combined => {
+            let genome = Some(read_genome_results(&output_dir, &request.prefix)?);
+            let gff_summary = output_dir.join(format!("{}.gff.summary.json", request.prefix));
+            let comparison_summary =
+                output_dir.join(format!("{}.comparison.summary.json", request.prefix));
+            let annotation = if gff_summary.is_file() {
+                Some(read_annotation_results(&output_dir, &request.prefix)?)
+            } else {
+                None
+            };
+            let comparison = if comparison_summary.is_file() {
+                Some(read_comparison_results(&output_dir, &request.prefix)?)
+            } else {
+                None
+            };
+            let warning = if annotation.is_none() {
+                Some("GFF3 stage results are unavailable; showing DNA-only results.".to_string())
+            } else if comparison.is_none() {
+                Some(
+                    "Comparison results are unavailable; showing DNA and GFF3 results without comparison."
+                        .to_string(),
+                )
+            } else {
+                None
+            };
+            (genome, annotation, comparison, warning)
+        }
         InputMode::Annotation => (
             None,
             Some(read_annotation_results(&output_dir, &request.prefix)?),
+            None,
+            None,
         ),
     };
 
@@ -436,6 +490,8 @@ fn load_results_blocking(request: &ResultRequest) -> Result<RunResults, String> 
         outputs: list_outputs(&output_dir, &request.prefix)?,
         genome,
         annotation,
+        comparison,
+        warning,
     })
 }
 
@@ -505,6 +561,107 @@ fn read_annotation_results(output_dir: &Path, prefix: &str) -> Result<Annotation
         records,
         domains,
     })
+}
+
+fn read_comparison_results(output_dir: &Path, prefix: &str) -> Result<ComparisonResults, String> {
+    let summary_path = output_dir.join(format!("{prefix}.comparison.summary.json"));
+    let loci_path = output_dir.join(format!("{prefix}.comparison.loci.tsv"));
+    let pairs_path = output_dir.join(format!("{prefix}.comparison.pairs.tsv"));
+    let summary_file = fs::File::open(&summary_path).map_err(|e| {
+        format!(
+            "cannot read comparison summary {}: {e}",
+            summary_path.display()
+        )
+    })?;
+    let summary: ComparisonSummary = serde_json::from_reader(BufReader::new(summary_file))
+        .map_err(|e| {
+            format!(
+                "cannot parse comparison summary {}: {e}",
+                summary_path.display()
+            )
+        })?;
+    Ok(ComparisonResults {
+        summary,
+        loci: parse_comparison_loci(&loci_path)?,
+        pairs: parse_comparison_pairs(&pairs_path)?,
+    })
+}
+
+fn parse_comparison_loci(path: &Path) -> Result<Vec<ComparisonLocusRow>, String> {
+    let file = fs::File::open(path)
+        .map_err(|e| format!("cannot read comparison loci {}: {e}", path.display()))?;
+    let mut rows = Vec::new();
+    for (line_number, line) in BufReader::new(file).lines().enumerate() {
+        let line = line.map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let columns: Vec<&str> = line.split('\t').collect();
+        if columns.len() != 17 {
+            return Err(format!(
+                "{}:{} expected 17 columns, found {}",
+                path.display(),
+                line_number + 1,
+                columns.len()
+            ));
+        }
+        rows.push(ComparisonLocusRow {
+            arm: columns[0].to_string(),
+            locus_id: columns[1].to_string(),
+            seqid: columns[2].to_string(),
+            start0: parse_u64(columns[3], path, line_number)?,
+            end0: parse_u64(columns[4], path, line_number)?,
+            length_bp: parse_u64(columns[5], path, line_number)?,
+            strand: columns[6].to_string(),
+            class: columns[7].to_string(),
+            family: columns[8].to_string(),
+            complete: parse_bool(columns[9]),
+            status: columns[10].to_string(),
+            reciprocal50_status: columns[11].to_string(),
+            overlap_pair_count: parse_usize(columns[12], path, line_number)?,
+            reciprocal50_pair_count: parse_usize(columns[13], path, line_number)?,
+            overlapping_locus_ids: columns[14].to_string(),
+            overlapping_families: columns[15].to_string(),
+            family_agree_any: parse_bool(columns[16]),
+        });
+    }
+    Ok(rows)
+}
+
+fn parse_comparison_pairs(path: &Path) -> Result<Vec<ComparisonPairRow>, String> {
+    let file = fs::File::open(path)
+        .map_err(|e| format!("cannot read comparison pairs {}: {e}", path.display()))?;
+    let mut rows = Vec::new();
+    for (line_number, line) in BufReader::new(file).lines().enumerate() {
+        let line = line.map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let columns: Vec<&str> = line.split('\t').collect();
+        if columns.len() != 12 {
+            return Err(format!(
+                "{}:{} expected 12 columns, found {}",
+                path.display(),
+                line_number + 1,
+                columns.len()
+            ));
+        }
+        rows.push(ComparisonPairRow {
+            seqid: columns[0].to_string(),
+            result1_id: columns[1].to_string(),
+            result2_id: columns[2].to_string(),
+            result1_start0: parse_u64(columns[3], path, line_number)?,
+            result1_end0: parse_u64(columns[4], path, line_number)?,
+            result2_start0: parse_u64(columns[5], path, line_number)?,
+            result2_end0: parse_u64(columns[6], path, line_number)?,
+            overlap_bp: parse_u64(columns[7], path, line_number)?,
+            result1_length_bp: parse_u64(columns[8], path, line_number)?,
+            result2_length_bp: parse_u64(columns[9], path, line_number)?,
+            reciprocal50: parse_bool(columns[10]),
+            family_match: parse_bool(columns[11]),
+        });
+    }
+    Ok(rows)
 }
 
 fn parse_annotation_records(path: &Path) -> Result<Vec<AnnotationRecordView>, String> {
@@ -747,7 +904,7 @@ pub fn run() {
             get_runtime_info,
             inspect_input,
             start_genome_job,
-            start_annotation_job,
+            start_combined_job,
             get_job,
             cancel_job,
             has_existing_results,
@@ -760,30 +917,31 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nlr_service::AnnotationConfig;
 
     fn genome_request(input: &Path, output: &Path) -> GenomeJobRequest {
         GenomeJobRequest {
-            input_path: input.display().to_string(),
-            output_dir: output.display().to_string(),
-            plant_class: Some("dicot".to_string()),
-            threads: Some(2),
-            flank: Some(2000),
-            seqs_per_thread: Some(100),
-            checkpoint_dir: None,
-            motif_accept_p: Some(0.00001),
-            motif_prelim_p: Some(0.0001),
-            tir_accept_p: Some(0.0000001),
-            flexible_seed: Some(3),
-            no_flexible_seed: false,
-            require_ploop: false,
-            relaxed_seed: None,
-            keep_partial_loci: false,
-            mot_file: None,
-            store_file: None,
-            motif_categories: Vec::new(),
-            extra_seeds: Vec::new(),
-            extra_signatures: Vec::new(),
+            genome: GenomeOptions {
+                input_path: input.display().to_string(),
+                output_dir: output.display().to_string(),
+                plant_class: Some("dicot".to_string()),
+                threads: Some(2),
+                flank: Some(2000),
+                seqs_per_thread: Some(100),
+                checkpoint_dir: None,
+                motif_accept_p: Some(0.00001),
+                motif_prelim_p: Some(0.0001),
+                tir_accept_p: Some(0.0000001),
+                flexible_seed: Some(3),
+                no_flexible_seed: false,
+                require_ploop: false,
+                relaxed_seed: None,
+                keep_partial_loci: false,
+                mot_file: None,
+                store_file: None,
+                motif_categories: Vec::new(),
+                extra_seeds: Vec::new(),
+                extra_signatures: Vec::new(),
+            },
         }
     }
 
@@ -804,6 +962,27 @@ mod tests {
     }
 
     #[test]
+    fn combined_request_accepts_flat_frontend_payload() {
+        let request: CombinedJobRequest = serde_json::from_str(
+            r#"{
+                "inputPath": "/tmp/genome.fa",
+                "outputDir": "/tmp/results",
+                "plantClass": "dicot",
+                "threads": 4,
+                "flank": 2000,
+                "gffPath": "/tmp/annotation.gff3",
+                "batch": 250,
+                "hmmFiles": []
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(request.genome.input_path, "/tmp/genome.fa");
+        assert_eq!(request.genome.plant_class.as_deref(), Some("dicot"));
+        assert_eq!(request.gff_path, "/tmp/annotation.gff3");
+        assert_eq!(request.batch, Some(250));
+    }
+
+    #[test]
     fn rejects_missing_input_and_creates_genome_job() {
         let missing = genome_request(Path::new("/tmp/does-not-exist.fa"), Path::new("/tmp/out"));
         assert!(build_genome_job(missing).is_err());
@@ -816,7 +995,7 @@ mod tests {
         fs::write(&input, ">chr1\nATGATGATG\n").unwrap();
         let output = tmp.path().join("results");
         let mut request = genome_request(&input, &output);
-        request.relaxed_seed = Some(3);
+        request.genome.relaxed_seed = Some(3);
         let error = build_genome_job(request).unwrap_err();
         assert!(error.contains("requires disabling flexible seeding"));
         assert!(!output.exists());
@@ -830,15 +1009,15 @@ mod tests {
         let output = tmp.path().join("results");
 
         let mut request = genome_request(&input, &output);
-        request.plant_class = Some("monocot".to_string());
-        request.tir_accept_p = None;
+        request.genome.plant_class = Some("monocot".to_string());
+        request.genome.tir_accept_p = None;
         let job = build_genome_job(request).unwrap();
         assert_eq!(job.config.tir_profile, nlr_cli::TirProfile::Monocot);
         assert_eq!(job.config.tir_accept_p, 1e-6);
         assert_eq!(job.config.locus_filter.unwrap().min_tir_span, 100);
 
         let mut request = genome_request(&input, &output);
-        request.plant_class = None;
+        request.genome.plant_class = None;
         assert!(build_genome_job(request).is_err());
     }
 
@@ -849,9 +1028,9 @@ mod tests {
         fs::write(&input, ">chr1\nATGATGATG\n").unwrap();
         let output = tmp.path().join("results");
         let mut request = genome_request(&input, &output);
-        request.motif_accept_p = Some(1e-6);
-        request.motif_prelim_p = Some(1e-5);
-        request.tir_accept_p = Some(1e-5);
+        request.genome.motif_accept_p = Some(1e-6);
+        request.genome.motif_prelim_p = Some(1e-5);
+        request.genome.tir_accept_p = Some(1e-5);
 
         let error = build_genome_job(request).unwrap_err();
         assert!(error.contains("tir_accept_p"));
@@ -859,25 +1038,41 @@ mod tests {
     }
 
     #[test]
-    fn rejects_pwm_fields_in_annotation_mode() {
-        let request = AnnotationJobRequest {
-            input_path: "/tmp/genome.fa".to_string(),
-            gff_path: "/tmp/annotation.gff3".to_string(),
-            output_dir: "/tmp/fastnlr-annotation".to_string(),
-            threads: Some(1),
-            batch: Some(10),
-            motif_accept_p: Some(0.001),
-            motif_prelim_p: None,
+    fn combined_job_uses_dna_options_and_gff_parameters() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let input = tmp.path().join("genome.fa");
+        fs::write(&input, ">chr1\nATGATGATG\n").unwrap();
+        let gff = tmp.path().join("annotation.gff3");
+        fs::write(
+            &gff,
+            concat!(
+                "##gff-version 3\n",
+                "chr1\ttest\tgene\t1\t9\t.\t+\t.\tID=g1\n",
+                "chr1\ttest\tmRNA\t1\t9\t.\t+\t.\tID=t1;Parent=g1\n",
+                "chr1\ttest\tCDS\t1\t9\t.\t+\t0\tParent=t1\n"
+            ),
+        )
+        .unwrap();
+        let base = genome_request(&input, &tmp.path().join("results"));
+        let mut genome = base.genome;
+        genome.plant_class = Some("monocot".to_string());
+        genome.motif_accept_p = Some(1e-3);
+        genome.motif_prelim_p = Some(1e-2);
+        let job = build_combined_job(CombinedJobRequest {
+            genome,
+            gff_path: gff.display().to_string(),
+            batch: Some(17),
             hmm_files: Vec::new(),
-            mot_file: None,
-            store_file: None,
-        };
-        let error = build_annotation_job(request).unwrap_err();
-        assert!(error.contains("HMM-only"));
+        })
+        .unwrap();
+        assert_eq!(job.genome.tir_profile, nlr_cli::TirProfile::Monocot);
+        assert_eq!(job.genome.motif_accept_p, 1e-3);
+        assert_eq!(job.annotation.batch, 17);
+        assert_eq!(job.annotation.threads, 2);
     }
 
     #[test]
-    fn annotation_pipeline_output_is_loaded_into_desktop_results() {
+    fn combined_pipeline_output_is_loaded_into_desktop_results() {
         let tmp = tempfile::TempDir::new().unwrap();
         let genome = tmp.path().join("genome.fa");
         fs::write(&genome, ">chr1\nATGAAAACCGGGTTTAAATAA\n").unwrap();
@@ -893,29 +1088,113 @@ mod tests {
         )
         .unwrap();
         let output_dir = tmp.path().join("results");
-        let mut config = AnnotationConfig::new(genome, gff);
-        config.threads = 1;
-        config.batch = 1;
-        let job = AnnotationJob {
-            config,
-            output_dir: output_dir.clone(),
-            prefix: "genome".to_string(),
-        };
-        nlr_service::run_annotation_blocking(&job).unwrap();
+        let base = genome_request(&genome, &output_dir);
+        let job = build_combined_job(CombinedJobRequest {
+            genome: base.genome,
+            gff_path: gff.display().to_string(),
+            batch: Some(1),
+            hmm_files: Vec::new(),
+        })
+        .unwrap();
+        let (_, warning) = nlr_service::run_combined_blocking(&job).unwrap();
+        assert!(warning.is_none());
 
         let results = load_results_blocking(&ResultRequest {
             output_dir: output_dir.display().to_string(),
             prefix: "genome".to_string(),
-            mode: InputMode::Annotation,
+            mode: InputMode::Combined,
         })
         .unwrap();
-        let annotation = results.annotation.unwrap();
+        assert!(results.warning.is_none());
+        assert!(results.genome.is_some());
+        let annotation = results.annotation.as_ref().unwrap();
         assert_eq!(annotation.proteins_scanned, 1);
         assert!(annotation.records.is_empty());
+        let comparison = results.comparison.as_ref().unwrap();
+        assert_eq!(comparison.summary.overall.prediction_loci_total, 0);
+        assert_eq!(comparison.summary.overall.reference_loci_total, 0);
         assert!(results
             .outputs
             .iter()
-            .any(|file| file.name.ends_with(".gff.summary.json")));
+            .any(|file| file.name.ends_with(".comparison.summary.json")));
+    }
+
+    #[test]
+    fn combined_gff_failure_falls_back_to_dna_with_warning() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let genome = tmp.path().join("genome.fa");
+        fs::write(&genome, ">chr1\nATGATGATG\n").unwrap();
+        let gff = tmp.path().join("broken.gff3");
+        fs::write(&gff, "##gff-version 3\nnot-a-valid-record\n").unwrap();
+        let output_dir = tmp.path().join("results");
+        let base = genome_request(&genome, &output_dir);
+        let job = build_combined_job(CombinedJobRequest {
+            genome: base.genome,
+            gff_path: gff.display().to_string(),
+            batch: Some(1),
+            hmm_files: Vec::new(),
+        })
+        .unwrap();
+        let (_, warning) = nlr_service::run_combined_blocking(&job).unwrap();
+        assert!(warning.is_some());
+
+        let results = load_results_blocking(&ResultRequest {
+            output_dir: output_dir.display().to_string(),
+            prefix: "genome".to_string(),
+            mode: InputMode::Combined,
+        })
+        .unwrap();
+        assert!(results.genome.is_some());
+        assert!(results.annotation.is_none());
+        assert!(results.comparison.is_none());
+        assert!(results.warning.is_some());
+        assert!(results
+            .outputs
+            .iter()
+            .any(|file| file.name == "genome.nlr.txt"));
+        assert!(!results
+            .outputs
+            .iter()
+            .any(|file| file.name.starts_with("genome.comparison.")));
+    }
+
+    #[test]
+    fn parses_comparison_loci_and_pairs_tables() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let loci_path = tmp.path().join("loci.tsv");
+        fs::write(
+            &loci_path,
+            concat!(
+                "#arm\tlocus_id\tseqid\tstart0\tend0\tlength_bp\tstrand\tclass\tfamily\tcomplete\t",
+                "status\treciprocal50_status\toverlap_pair_count\treciprocal50_pair_count\t",
+                "overlapping_locus_ids\toverlapping_families\tfamily_agree_any\n",
+                "result1\tchr1_nlr1\tchr1\t10\t100\t90\t+\tCC-NBARC-LRR\tCNL\ttrue\t",
+                "shared\tshared\t1\t1\tg1\tCNL\ttrue\n"
+            ),
+        )
+        .unwrap();
+        let loci = parse_comparison_loci(&loci_path).unwrap();
+        assert_eq!(loci.len(), 1);
+        assert_eq!(loci[0].locus_id, "chr1_nlr1");
+        assert_eq!(loci[0].start0, 10);
+        assert!(loci[0].family_agree_any);
+
+        let pairs_path = tmp.path().join("pairs.tsv");
+        fs::write(
+            &pairs_path,
+            concat!(
+                "#seqid\tresult1_id\tresult2_id\tresult1_start0\tresult1_end0\t",
+                "result2_start0\tresult2_end0\toverlap_bp\tresult1_length_bp\t",
+                "result2_length_bp\treciprocal50\tfamily_match\n",
+                "chr1\tchr1_nlr1\tg1\t10\t100\t20\t90\t70\t90\t70\ttrue\ttrue\n"
+            ),
+        )
+        .unwrap();
+        let pairs = parse_comparison_pairs(&pairs_path).unwrap();
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].overlap_bp, 70);
+        assert!(pairs[0].reciprocal50);
+        assert!(pairs[0].family_match);
     }
 
     #[test]

@@ -24,12 +24,13 @@ that in-tree imports and integration tests stay stable.
 fastnlr -i genome.fasta -o results --plant-class dicot
 fastnlr -i genome.fasta -o results --plant-class dicot -t 8
 fastnlr -i genome.fasta -o results --plant-class dicot --checkpoint ckpt/
-fastnlr -i genome.fasta --gff annotation.gff3 -o annotation_results
+fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot
 ```
 
 `-i` and `-o` are required; the built-in motif profiles are used unless `-x` / `-y` are given.
-DNA mode requires `--plant-class monocot|dicot`. With `--gff`, `-i` remains a genome FASTA
-and the annotation is used to translate CDS.
+`--plant-class monocot|dicot` is required because the DNA genome stage always runs. With
+`--gff`, FastNLR completes DNA first, then translates the longest CDS transcript per gene,
+classifies proteins with HMM evidence, and writes a Rule V2 comparison.
 Direct protein FASTA input is not supported.
 
 Custom HMMs with a known built-in accession can override that model. New accessions are
@@ -46,15 +47,17 @@ interface for assigning them to NB-ARC/TIR/CC/LRR classifications.
 | Performance | `-t <threads>`, `-n <fragments per chunk>` (default 1000) |
 | Run control | `--checkpoint <DIR>` |
 | Observability | `--progress <auto\|bar\|simple\|off>`, `--log-level <level>` |
-| Plant preset (genome mode) | `--plant-class <monocot\|dicot>` |
-| Recall (genome mode only) | `--motif-accept-p`, `--motif-prelim-p`, `--relaxed-seed <n>`, `--flexible-seed <n>`, `--require-ploop` |
+| Plant preset (DNA stage, including joint mode) | `--plant-class <monocot\|dicot>` |
+| Recall (DNA stage, including joint mode) | `--motif-accept-p`, `--motif-prelim-p`, `--relaxed-seed <n>`, `--flexible-seed <n>`, `--require-ploop` |
 | Motif library metadata | `--motif-category <ID=CAT>`, `--seed-combination <IDS>`, `--signature <IDS>` |
-| GFF3 mode | `--gff <GFF3>`, `--hmm <FILE>` (repeatable) |
+| GFF3 comparison stage | `--gff <GFF3>`, `--hmm <FILE>` (repeatable; requires `--gff`) |
 
-## GFF3 mode
+## DNA + GFF3 joint mode
 
-`--gff` replaces six-frame motif scanning with GFF3-guided CDS translation:
+`--gff` runs in addition to the DNA genome stage; it no longer replaces six-frame scanning:
 
+- **DNA stage** — completes six-frame scanning, assembly, HMM N-terminal rescue, filtering and
+  output writing before GFF3 parsing begins.
 - **Transcript selection** — genes are parsed from `gene → mRNA/transcript → CDS`; the transcript
   with the largest total CDS length is selected for each gene. Gzipped GFF3 is accepted.
 - **Translation** — CDS segments are concatenated in transcript order and reverse-complemented on
@@ -71,14 +74,19 @@ interface for assigning them to NB-ARC/TIR/CC/LRR classifications.
   `complete` means NB-ARC + C-terminal LRR;
   `family` distinguishes TNL / RNL / CNL / NB-only / TIR-only (RPW8 CC is RNL, non-RPW8 CC is
   CNL); a protein is an NLR candidate when it has NB-ARC or a passed TIR domain.
-- **PWM and DNA-only flags are rejected** in this mode: `-x`, `-y`, `--motif-accept-p`,
-  `--motif-prelim-p`, `--flank`, `--relaxed-seed`,
-  `--flexible-seed`, `--require-ploop`, `--signature`, `--seed-combination`, `--checkpoint`,
-  `--tir-accept-p` and partial-locus filtering.
+- **Rule V2 comparison** — Result1 is the final DNA locus set and Result2 is the final GFF3
+  `is_nlr` gene set. Primary matching uses the same `seqid` and at least 1 bp overlap with
+  unique multi-to-many counting; reciprocal 50% coverage is reported separately, as is family
+  agreement. Result2 is an annotation-derived internal reference, not an independent gold standard.
+- **Failure policy** — GFF3 parsing/scanning failure after DNA completion returns DNA-only success
+  with a warning and does not write partial GFF3 or comparison outputs. Explicit cancellation,
+  GFF3 output write failure and comparison failure remain non-zero errors.
 
 Outputs: `<prefix>.gff.cds.fasta`, `.gff.proteins.fasta`, `.gff.domains.tsv`,
 `.gff.genes.tsv`, `.gff.nlr.tsv`, `.gff.nlr.gff3`, `.gff.skipped.tsv`,
-`.gff.summary.txt` and `.gff.summary.json`. The six-frame locus outputs are not produced.
+`.gff.summary.txt` and `.gff.summary.json`, plus both DNA outputs and
+`<prefix>.comparison.summary.json`, `.comparison.summary.txt`, `.comparison.loci.tsv` and
+`.comparison.pairs.tsv`.
 
 ## Pipeline
 
@@ -105,6 +113,9 @@ Outputs: `<prefix>.gff.cds.fasta`, `.gff.proteins.fasta`, `.gff.domains.tsv`,
    interactive cancellation or SIGINT. The manifest starts incomplete and is marked complete
    only at checkpoint write time.
 
+The combined pipeline in `combined.rs` composes these stages as:
+DNA scan → DNA output → GFF3 parse/scan → GFF3 output → Rule V2 comparison → comparison output.
+
 `SIGINT` sets an atomic flag; the scan stops after the current chunk and the completed results
 are still written out. A `RunControl::Break` callback used by the desktop service instead skips
 HMM finalization and checkpoint creation because the service discards partial results.
@@ -116,6 +127,8 @@ HMM finalization and checkpoint creation because the service discards partial re
 | `RunConfig` | full run configuration, see below |
 | `RunResult` | `nlrs`, `motifs_by_seq`, `def`, and an optional checkpoint-fixed GFF timestamp |
 | `run(&RunConfig)` / `run_with_progress(&RunConfig, Option<&ProgressBar>)` | pipeline entry points; the second reports progress |
+| `CombinedConfig` / `run_combined_tracked` | shared DNA + GFF3 + comparison orchestration and stage progress |
+| `ComparisonOutput` / `write_comparison_outputs` | deterministic Rule V2 counts, text/JSON summaries and TSV lists |
 | `all_motifs(&RunResult)` | flattens motif hits across contigs |
 | checkpoint internals | versioned `manifest.json` plus strict motif TSV import |
 | `EMBEDDED_MOT` / `EMBEDDED_STORE` | the built-in profiles |
@@ -161,7 +174,8 @@ into `-o`:
 All outputs are written by default; there is no opt-in flag per format.
 PNG statistics plots are not generated.
 
-GFF3 mode instead writes the `.gff.*` file set described in [GFF3 mode](#gff3-mode).
+Joint mode additionally writes the `.gff.*` file set and `.comparison.*` files described in
+[DNA + GFF3 joint mode](#dna--gff3-joint-mode).
 
 ## Notes
 

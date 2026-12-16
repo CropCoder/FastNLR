@@ -21,7 +21,7 @@ export function AboutPage() {
       <PageHeader
         eyebrow="About FastNLR"
         title="Fast, self-contained NLR annotation"
-        description="A native desktop interface for the FastNLR Rust pipeline, with six-frame genome and GFF3-guided protein analyses."
+        description="A native desktop interface for the FastNLR Rust pipeline, with DNA-only and DNA + GFF3 comparison workflows."
       />
 
       <section className="about-hero panel">
@@ -32,8 +32,8 @@ export function AboutPage() {
           <span className="eyebrow">Desktop application</span>
           <h2>FastNLR v{runtime?.version}</h2>
           <p>
-            Six-frame genome scanning, motif assembly, HMM-assisted domain evidence,
-            and publication-ready output formats in one local application.
+            Six-frame genome scanning, GFF3-guided HMM classification, Rule V2
+            comparison, and publication-ready output formats in one local application.
           </p>
         </div>
       </section>

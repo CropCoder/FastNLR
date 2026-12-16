@@ -1,11 +1,12 @@
 # FastNLR Desktop
 
-Tauri 2 + React desktop application for genome and optional GFF3-guided NLR annotation. The backend calls
-`nlr-service` directly and does not start a local HTTP server.
+Tauri 2 + React desktop application for DNA-only or DNA + GFF3 joint NLR annotation.
+The backend calls `nlr-service` directly and does not start a local HTTP server.
 
-GFF3 mode uses the 23 embedded Pfam HMMs only. PWM controls are not part of the
-annotation form; LRR is accepted as C-terminal evidence only when it occurs
-after NB-ARC.
+When a GFF3 path is supplied, the desktop app runs the DNA genome stage first, then
+uses the 23 embedded Pfam HMMs for GFF3-guided protein classification, and finally
+writes Rule V2 comparison summaries and locus/pair tables. LRR is accepted as
+C-terminal evidence only when it occurs after NB-ARC.
 
 Canceling a running genome job stops after the current scan batch, skips result
 finalization, and never writes a reusable checkpoint from the partial scan.
@@ -64,8 +65,8 @@ npm run tauri build -- --target aarch64-apple-darwin --bundles dmg
 Tagged releases are built by `.github/workflows/release.yml`. Branch and pull-request artifacts
 are produced by `.github/workflows/desktop-ci.yml`.
 
-DNA-mode jobs require an explicit monocot/dicot selection. The desktop app uses that choice
-for both the TIR significance threshold and TIR-only locus filtering.
+Both DNA-only and joint jobs require an explicit monocot/dicot selection. The desktop app uses
+that choice for both the TIR significance threshold and TIR-only locus filtering.
 
 ## Signing credentials
 
@@ -83,6 +84,6 @@ committing certificate files:
 - `src/components/ChromosomePanorama.tsx`: interactive physical-position map, filtered NLR family
   blocks, smoothed density curves, and locus detail dialogs.
 - `src-tauri/src/lib.rs`: Tauri commands, parameter validation, job control, and result adapters.
-  GFF3 results expose only NLR candidates in the NLR gene table and include complete-count and
-  model-library metadata.
+  Joint results expose DNA loci, GFF3 NLR candidates, comparison metrics, unique-locus rows, and
+  overlap pairs. Legacy GFF3-only result folders remain readable.
 - `src-tauri/capabilities/default.json`: minimal dialog, opener, and store permissions.

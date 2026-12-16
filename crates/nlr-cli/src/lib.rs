@@ -17,11 +17,22 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 pub mod annotation;
+pub mod combined;
+pub mod comparison;
 
 pub use annotation::{
     annotation_meta, run_annotation, run_annotation_tracked, write_annotation_outputs,
     AnnotationConfig, AnnotationDomain, AnnotationRecord, AnnotationResult, AnnotationRunMeta,
     GenomicPiece,
+};
+pub use combined::{
+    run_combined, run_combined_tracked, CombinedConfig, CombinedPhase, CombinedProgress,
+    CombinedRunError, CombinedRunOutcome,
+};
+pub use comparison::{
+    compare_dna_and_gff3, compare_loci, comparison_loci_from_annotation, comparison_loci_from_dna,
+    write_comparison_outputs, ComparisonArm, ComparisonCounts, ComparisonLocus, ComparisonLocusRow,
+    ComparisonOutput, ComparisonPairRow, ComparisonSummary,
 };
 pub use nlr_core::locus_filter::LocusFilterConfig;
 
@@ -715,6 +726,7 @@ fn build_checkpoint_manifest(
 }
 
 /// Run result (for CLI output).
+#[derive(Debug)]
 pub struct RunResult {
     pub nlrs: Vec<MotifList>,
     /// All motifs grouped by DNA sequence id (for `-m` / `-c` output).
@@ -1714,8 +1726,7 @@ mod tests {
             &config.assemble,
             &changed,
         )
-        .err()
-        .expect("mismatched checkpoint should fail");
+        .expect_err("mismatched checkpoint should fail");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
 
         let old = tmp.path().join("old");
@@ -1742,8 +1753,7 @@ mod tests {
             &config.assemble,
             &incomplete,
         )
-        .err()
-        .expect("incomplete checkpoint should fail");
+        .expect_err("incomplete checkpoint should fail");
         assert!(err.to_string().contains("incomplete"));
     }
 
@@ -1772,8 +1782,7 @@ mod tests {
             &config.assemble,
             &changed_input,
         )
-        .err()
-        .expect("changed input must reject the checkpoint");
+        .expect_err("changed input must reject the checkpoint");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
 
         std::fs::write(ckpt.join("manifest.json"), b"{not-json").unwrap();
@@ -1783,8 +1792,7 @@ mod tests {
             &config.assemble,
             &changed_input,
         )
-        .err()
-        .expect("corrupt manifest must be rejected");
+        .expect_err("corrupt manifest must be rejected");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
 
         let mut invalid_timestamp = changed_input.clone();
@@ -1800,8 +1808,7 @@ mod tests {
             &config.assemble,
             &changed_input,
         )
-        .err()
-        .expect("invalid timestamp must be rejected");
+        .expect_err("invalid timestamp must be rejected");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
 

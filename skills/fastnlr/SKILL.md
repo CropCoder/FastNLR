@@ -6,7 +6,8 @@ description: Install and run FastNLR to annotate NLR immune-receptor loci from a
 # FastNLR
 
 FastNLR 是一个高速、自包含的植物 NLR 免疫受体位点注释工具。它扫描基因组六框翻译后的
-氨基酸 motif，并组装出完整或部分 NLR 位点；也可通过 GFF3 注释翻译基因蛋白并用 HMM 分类。
+氨基酸 motif，并组装出完整或部分 NLR 位点；提供 GFF3 时，会先完成 DNA 模式，再翻译基因
+蛋白并用 HMM 分类，最后对两套结果进行 Rule V2 对比。
 
 ## 安装
 
@@ -51,13 +52,18 @@ fastnlr -i genome.fasta -o results --plant-class dicot -t 8
 ## GFF3 注释模式
 
 ```bash
-fastnlr -i genome.fasta --gff annotation.gff3 -o annotation_results
+fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot
 ```
 
-指定 GFF3 后，每个基因选择 CDS 总长度最长的转录本，从基因组提取并翻译 CDS，再用
+指定 GFF3 后，FastNLR 仍先运行 DNA 基因组模式并写出 DNA 结果，然后为每个基因选择 CDS
+总长度最长的转录本，从基因组提取并翻译 CDS，再用
 内置 23 个 Pfam HMM：NB-ARC、TIR、三类 N 端 CC，以及 18 个 LRR/LRR 端域模型。
 GFF3 模式为 HMM-only；LRR 只有位于 NB-ARC 之后才作为 C 端 LRR 和完整 NLR 证据。
-不再支持直接输入蛋白 FASTA。
+GFF3 解析或扫描失败时回退为 DNA-only 成功并给出警告；不再支持直接输入蛋白 FASTA。
+
+对比按 `NLR-Locus-Accuracy-Rule-V2` 输出共有、Result1-only、Result2-only、比例、
+50% 双向覆盖敏感性、family 一致率和位点/重叠对清单。Result2 是 GFF3-HMM 派生参考，
+不是独立实验金标准。
 
 ## 结果解读
 
@@ -67,6 +73,9 @@ GFF3 模式为 HMM-only；LRR 只有位于 NB-ARC 之后才作为 C 端 LRR 和�
   P-loop 与至少一个 LRR motif 同时存在。
 - 机器可读汇总在 `<prefix>.summary.json`，统计口径见
   [references/statistics.md](references/statistics.md)。
+- 联合模式比较汇总在 `<prefix>.comparison.summary.json`，清单在
+  `<prefix>.comparison.loci.tsv` 与 `<prefix>.comparison.pairs.tsv`，字段说明见
+  [references/output-format.md](references/output-format.md)。
 
 ## 发表级可视化
 

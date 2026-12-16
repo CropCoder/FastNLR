@@ -32,6 +32,8 @@ import type {
   GenomeLocus,
   AnnotationDomain,
   AnnotationRecord,
+  ComparisonLocusRow,
+  ComparisonPairRow,
   RunResults,
 } from "../types";
 
@@ -154,33 +156,139 @@ const domainColumns: ColumnDef<AnnotationDomain>[] = [
   },
 ];
 
-type ResultTab = "overview" | "panorama" | "loci" | "domains" | "files";
+const comparisonColumns: ColumnDef<ComparisonLocusRow>[] = [
+  {
+    accessorKey: "arm",
+    header: "Arm",
+    cell: ({ getValue }) =>
+      getValue() === "result1" ? "Result1 · DNA" : "Result2 · GFF3",
+  },
+  { accessorKey: "locus_id", header: "Locus / gene" },
+  { accessorKey: "seqid", header: "Sequence" },
+  {
+    accessorKey: "start0",
+    header: "Start (0-based)",
+    cell: ({ getValue }) => Number(getValue()).toLocaleString(),
+  },
+  {
+    accessorKey: "end0",
+    header: "End (0-based)",
+    cell: ({ getValue }) => Number(getValue()).toLocaleString(),
+  },
+  { accessorKey: "strand", header: "Strand" },
+  {
+    accessorKey: "class",
+    header: "Architecture",
+    cell: ({ getValue }) => <span className="table-code">{String(getValue())}</span>,
+  },
+  { accessorKey: "family", header: "Family" },
+  {
+    accessorKey: "status",
+    header: "1 bp status",
+    cell: ({ getValue }) => <span className="pass-mark">{String(getValue())}</span>,
+  },
+  { accessorKey: "reciprocal50_status", header: "50% status" },
+  { accessorKey: "overlap_pair_count", header: "Pairs" },
+  { accessorKey: "overlapping_locus_ids", header: "Overlapping IDs" },
+  {
+    accessorKey: "family_agree_any",
+    header: "Family agree",
+    cell: ({ getValue }) => (getValue() ? "Yes" : "No"),
+  },
+];
 
-const resultTabs = (mode: "genome" | "annotation"): Array<{
+const pairColumns: ColumnDef<ComparisonPairRow>[] = [
+  { accessorKey: "seqid", header: "Sequence" },
+  { accessorKey: "result1_id", header: "Result1 locus" },
+  { accessorKey: "result2_id", header: "Result2 gene" },
+  {
+    accessorKey: "overlap_bp",
+    header: "Overlap bp",
+    cell: ({ getValue }) => Number(getValue()).toLocaleString(),
+  },
+  {
+    accessorKey: "result1_start0",
+    header: "R1 start",
+    cell: ({ getValue }) => Number(getValue()).toLocaleString(),
+  },
+  {
+    accessorKey: "result1_end0",
+    header: "R1 end",
+    cell: ({ getValue }) => Number(getValue()).toLocaleString(),
+  },
+  {
+    accessorKey: "result2_start0",
+    header: "R2 start",
+    cell: ({ getValue }) => Number(getValue()).toLocaleString(),
+  },
+  {
+    accessorKey: "result2_end0",
+    header: "R2 end",
+    cell: ({ getValue }) => Number(getValue()).toLocaleString(),
+  },
+  {
+    accessorKey: "reciprocal50",
+    header: "Reciprocal 50%",
+    cell: ({ getValue }) => (getValue() ? "Yes" : "No"),
+  },
+  {
+    accessorKey: "family_match",
+    header: "Family match",
+    cell: ({ getValue }) => (getValue() ? "Yes" : "No"),
+  },
+];
+
+type ResultTab =
+  | "overview"
+  | "comparison"
+  | "pairs"
+  | "panorama"
+  | "loci"
+  | "genes"
+  | "domains"
+  | "files";
+
+const resultTabs = (results: RunResults): Array<{
   value: ResultTab;
   label: string;
   icon: LucideIcon;
-}> => [
-  { value: "overview", label: "Overview", icon: Layers3 },
-  ...(mode === "genome"
-    ? [
-        {
-          value: "panorama" as const,
-          label: "Chromosome map",
-          icon: Map,
-        },
-      ]
-    : []),
-  {
-    value: "loci",
-    label: mode === "genome" ? "NLR loci" : "NLR genes",
-    icon: Table2,
-  },
-  ...(mode === "annotation"
-    ? [{ value: "domains" as const, label: "Domain hits", icon: Boxes }]
-    : []),
-  { value: "files", label: "Output files", icon: Files },
-];
+}> => {
+  const tabs: Array<{ value: ResultTab; label: string; icon: LucideIcon }> = [
+    { value: "overview", label: "Overview", icon: Layers3 },
+  ];
+  if (results.comparison) {
+    tabs.push(
+      { value: "comparison", label: "Comparison", icon: Layers3 },
+      { value: "pairs", label: "Overlap pairs", icon: Table2 },
+    );
+  }
+  if (results.genome) {
+    tabs.push(
+      { value: "panorama", label: "Chromosome map", icon: Map },
+      {
+        value: "loci",
+        label: results.annotation ? "DNA loci" : "NLR loci",
+        icon: Table2,
+      },
+    );
+  }
+  if (results.annotation) {
+    tabs.push(
+      {
+        value: "genes",
+        label: results.genome ? "GFF3 genes" : "NLR genes",
+        icon: Table2,
+      },
+      { value: "domains", label: "Domain hits", icon: Boxes },
+    );
+  }
+  tabs.push({ value: "files", label: "Output files", icon: Files });
+  return tabs;
+};
+
+function formatRate(value: number | null): string {
+  return value == null ? "NA" : `${(value * 100).toFixed(1)}%`;
+}
 
 export function ResultsPage() {
   const navigate = useNavigate();
@@ -302,7 +410,21 @@ export function ResultsPage() {
 
   const genome = results.genome;
   const annotation = results.annotation;
+  const comparison = results.comparison;
+  const warning = results.warning ?? entry.warning;
   const resultCount = genome?.nlr_total ?? annotation?.nlrTotal ?? 0;
+  const headerEyebrow =
+    entry.mode === "genome"
+      ? "Genome results"
+      : entry.mode === "combined"
+        ? "DNA + GFF3 comparison"
+        : "Legacy GFF3 annotation";
+  const headerDescription =
+    entry.mode === "combined"
+      ? `DNA ${genome?.nlr_total ?? 0} · GFF3 ${annotation?.nlrTotal ?? 0} · shared ${
+          comparison?.summary.shared_prediction_loci ?? 0
+        } · completed ${formatDate(entry.finishedAt || entry.startedAt)}`
+      : `${resultCount.toLocaleString()} NLR candidates · completed ${formatDate(entry.finishedAt || entry.startedAt)}`;
   const chromosomeNlrs = genome
     ? Object.fromEntries(
         Object.entries(genome.per_chromosome)
@@ -315,9 +437,9 @@ export function ResultsPage() {
   return (
     <div className="page results-page">
       <PageHeader
-        eyebrow={`${entry.mode === "genome" ? "Genome" : "GFF3 annotation"} results`}
+        eyebrow={headerEyebrow}
         title={entry.inputName}
-        description={`${resultCount.toLocaleString()} NLR candidates · completed ${formatDate(entry.finishedAt || entry.startedAt)}`}
+        description={headerDescription}
         actions={
           <div className="inline-actions">
             <button className="btn secondary" onClick={() => void revealPath(entry.outputDir)}>
@@ -338,8 +460,10 @@ export function ResultsPage() {
         }
       />
 
+      {warning ? <div className="alert warning">{warning}</div> : null}
+
       <nav className="tab-bar" aria-label="Result views">
-        {resultTabs(entry.mode).map(({ value, label, icon: Icon }) => (
+        {resultTabs(results).map(({ value, label, icon: Icon }) => (
           <button
             key={value}
             type="button"
@@ -355,88 +479,190 @@ export function ResultsPage() {
 
       {tab === "overview" ? (
         <>
-          <div className="metrics-grid">
-            <MetricCard
-              label="NLR candidates"
-              value={resultCount.toLocaleString()}
-              detail={entry.mode === "genome" ? "assembled loci" : "classified NLR genes"}
-              icon={<Dna size={19} />}
-              accent="mint"
-            />
-            {genome ? (
-              <>
-                <MetricCard
-                  label="Motif hits"
-                  value={genome.motif_total.toLocaleString()}
-                  detail="accepted sequence motifs"
-                  icon={<Layers3 size={19} />}
-                  accent="iris"
-                />
-                <MetricCard
-                  label="Sequences"
-                  value={genome.sequence_count.toLocaleString()}
-                  detail="chromosomes and contigs"
-                  icon={<Table2 size={19} />}
-                  accent="sun"
-                />
-                <MetricCard
-                  label="Families"
-                  value={Object.keys(genome.nlr_family_counts).length}
-                  detail="NLR family classes"
-                  icon={<Boxes size={19} />}
-                  accent="coral"
-                />
-              </>
-            ) : (
-              <>
-                <MetricCard
-                  label="Complete NLR"
-                  value={(annotation?.completeNlrTotal ?? 0).toLocaleString()}
-                  detail="NB-ARC plus C-terminal LRR"
-                  icon={<Boxes size={19} />}
-                  accent="sun"
-                />
-                <MetricCard
-                  label="Genes translated"
-                  value={(annotation?.proteinsScanned ?? 0).toLocaleString()}
-                  detail="longest CDS transcript per gene"
-                  icon={<Layers3 size={19} />}
-                  accent="iris"
-                />
-                <MetricCard
-                  label="Elapsed"
-                  value={annotation?.elapsed ?? "—"}
-                  detail={`${annotation?.modelCount ?? annotation?.modelLabels.length ?? 0} models · ${
-                    annotation?.modelLibraryVersion || "unknown library"
-                  }`}
-                  icon={<RefreshCw size={19} />}
-                  accent="coral"
-                />
-              </>
-            )}
-          </div>
+          {comparison ? (
+            <div className="metrics-grid comparison-overview-grid">
+              <MetricCard
+                label="Result1 · DNA"
+                value={comparison.summary.prediction_loci_total.toLocaleString()}
+                detail="six-frame motif loci"
+                icon={<Dna size={19} />}
+                accent="mint"
+              />
+              <MetricCard
+                label="Result2 · GFF3"
+                value={comparison.summary.reference_loci_total.toLocaleString()}
+                detail="HMM-confirmed NLR genes"
+                icon={<Layers3 size={19} />}
+                accent="iris"
+              />
+              <MetricCard
+                label="Shared (1 bp)"
+                value={comparison.summary.shared_prediction_loci.toLocaleString()}
+                detail={`${formatRate(comparison.summary.prediction_supported_rate)} of Result1`}
+                icon={<Boxes size={19} />}
+                accent="sun"
+              />
+              <MetricCard
+                label="Result1-only"
+                value={comparison.summary.prediction_only_potential.toLocaleString()}
+                detail={`${formatRate(comparison.summary.potential_rate)} potential`}
+                icon={<Table2 size={19} />}
+                accent="coral"
+              />
+              <MetricCard
+                label="Result2-only"
+                value={comparison.summary.reference_only_missed.toLocaleString()}
+                detail={`${formatRate(comparison.summary.missed_rate)} missed`}
+                icon={<AlertCircle size={19} />}
+                accent="coral"
+              />
+            </div>
+          ) : genome ? (
+            <div className="metrics-grid">
+              <MetricCard
+                label="NLR candidates"
+                value={resultCount.toLocaleString()}
+                detail="assembled loci"
+                icon={<Dna size={19} />}
+                accent="mint"
+              />
+              <MetricCard
+                label="Motif hits"
+                value={genome.motif_total.toLocaleString()}
+                detail="accepted sequence motifs"
+                icon={<Layers3 size={19} />}
+                accent="iris"
+              />
+              <MetricCard
+                label="Sequences"
+                value={genome.sequence_count.toLocaleString()}
+                detail="chromosomes and contigs"
+                icon={<Table2 size={19} />}
+                accent="sun"
+              />
+              <MetricCard
+                label="Families"
+                value={Object.keys(genome.nlr_family_counts).length}
+                detail="NLR family classes"
+                icon={<Boxes size={19} />}
+                accent="coral"
+              />
+            </div>
+          ) : annotation ? (
+            <div className="metrics-grid">
+              <MetricCard
+                label="NLR candidates"
+                value={resultCount.toLocaleString()}
+                detail="classified NLR genes"
+                icon={<Dna size={19} />}
+                accent="mint"
+              />
+              <MetricCard
+                label="Complete NLR"
+                value={annotation.completeNlrTotal.toLocaleString()}
+                detail="NB-ARC plus C-terminal LRR"
+                icon={<Boxes size={19} />}
+                accent="sun"
+              />
+              <MetricCard
+                label="Genes translated"
+                value={annotation.proteinsScanned.toLocaleString()}
+                detail="longest CDS transcript per gene"
+                icon={<Layers3 size={19} />}
+                accent="iris"
+              />
+              <MetricCard
+                label="Elapsed"
+                value={annotation.elapsed ?? "—"}
+                detail={`${annotation.modelCount ?? annotation.modelLabels.length} models · ${
+                  annotation.modelLibraryVersion || "unknown library"
+                }`}
+                icon={<RefreshCw size={19} />}
+                accent="coral"
+              />
+            </div>
+          ) : null}
+
+          {comparison ? (
+            <div className="metrics-grid comparison-rates-grid">
+              <MetricCard
+                label="Result2 detected"
+                value={formatRate(comparison.summary.reference_detected_rate)}
+                detail={`${comparison.summary.shared_reference_loci} / ${comparison.summary.reference_loci_total} shared`}
+                icon={<Layers3 size={19} />}
+                accent="iris"
+              />
+              <MetricCard
+                label="Reciprocal 50%"
+                value={`${comparison.summary.shared_prediction_loci_reciprocal50} / ${comparison.summary.prediction_loci_total}`}
+                detail={`${formatRate(
+                  comparison.summary.prediction_supported_rate_reciprocal50,
+                )} of Result1`}
+                icon={<Boxes size={19} />}
+                accent="sun"
+              />
+              <MetricCard
+                label="Family agreement · R1"
+                value={formatRate(
+                  comparison.summary.shared_prediction_family_agreement_rate,
+                )}
+                detail={`${comparison.summary.shared_prediction_family_agree} / ${comparison.summary.shared_prediction_loci}`}
+                icon={<RefreshCw size={19} />}
+                accent="mint"
+              />
+              <MetricCard
+                label="Family agreement · R2"
+                value={formatRate(
+                  comparison.summary.shared_reference_family_agreement_rate,
+                )}
+                detail={`${comparison.summary.shared_reference_family_agree} / ${comparison.summary.shared_reference_loci}`}
+                icon={<RefreshCw size={19} />}
+                accent="coral"
+              />
+            </div>
+          ) : null}
 
           <div className="charts-grid">
-            <DistributionChart
-              title="NLR families"
-              subtitle="Biological family classification"
-              values={
-                genome?.nlr_family_counts ?? annotation?.familyCounts ?? {}
-              }
-            />
+            {genome ? (
+              <DistributionChart
+                title={annotation ? "DNA families" : "NLR families"}
+                subtitle="Biological family classification"
+                values={genome.nlr_family_counts}
+              />
+            ) : null}
+            {annotation ? (
+              <DistributionChart
+                title={genome ? "GFF3 families" : "NLR families"}
+                subtitle="Biological family classification"
+                values={annotation.familyCounts}
+              />
+            ) : null}
             <DistributionChart
               title="Domain architectures"
               subtitle="Detected domain combinations"
-              values={genome?.nlr_type_counts ?? annotation?.typeCounts ?? {}}
+              values={annotation?.typeCounts ?? genome?.nlr_type_counts ?? {}}
             />
+            {comparison ? (
+              <DistributionChart
+                title="Comparison outcome"
+                subtitle="Unique loci under 1 bp primary matching"
+                values={{
+                  "Shared Result1": comparison.summary.shared_prediction_loci,
+                  "Result1-only": comparison.summary.prediction_only_potential,
+                  "Shared Result2": comparison.summary.shared_reference_loci,
+                  "Result2-only": comparison.summary.reference_only_missed,
+                }}
+              />
+            ) : null}
             {genome ? (
               <DistributionChart
-                title="NLR loci by sequence"
+                title="DNA loci by sequence"
                 subtitle="Top chromosomes and contigs"
                 values={chromosomeNlrs}
                 horizontal
               />
-            ) : (
+            ) : null}
+            {!genome && annotation ? (
               <article className="panel chart-card result-summary-card">
                 <div className="chart-heading">
                   <div>
@@ -445,12 +671,12 @@ export function ResultsPage() {
                   </div>
                 </div>
                 <div className="model-tags">
-                  {annotation?.modelLabels.map((label) => (
+                  {annotation.modelLabels.map((label) => (
                     <span key={label}>{label}</span>
                   ))}
                 </div>
               </article>
-            )}
+            ) : null}
           </div>
         </>
       ) : null}
@@ -474,28 +700,112 @@ export function ResultsPage() {
         </section>
       ) : null}
 
+      {tab === "comparison" && comparison ? (
+        <>
+          <div className="metrics-grid comparison-rates-grid">
+            <MetricCard
+              label="Result1 shared"
+              value={`${comparison.summary.shared_prediction_loci} / ${comparison.summary.prediction_loci_total}`}
+              detail={formatRate(comparison.summary.prediction_supported_rate)}
+              icon={<Layers3 size={19} />}
+              accent="mint"
+            />
+            <MetricCard
+              label="Result1-only potential"
+              value={`${comparison.summary.prediction_only_potential} / ${comparison.summary.prediction_loci_total}`}
+              detail={formatRate(comparison.summary.potential_rate)}
+              icon={<Table2 size={19} />}
+              accent="sun"
+            />
+            <MetricCard
+              label="Result2 shared"
+              value={`${comparison.summary.shared_reference_loci} / ${comparison.summary.reference_loci_total}`}
+              detail={formatRate(comparison.summary.reference_detected_rate)}
+              icon={<Boxes size={19} />}
+              accent="iris"
+            />
+            <MetricCard
+              label="Result2-only missed"
+              value={`${comparison.summary.reference_only_missed} / ${comparison.summary.reference_loci_total}`}
+              detail={formatRate(comparison.summary.missed_rate)}
+              icon={<AlertCircle size={19} />}
+              accent="coral"
+            />
+          </div>
+          <div className="alert info">{comparison.summary.reference_note}</div>
+          <section className="panel table-panel">
+            <div className="section-heading">
+              <span className="section-number">03</span>
+              <div>
+                <h2>Unique locus comparison</h2>
+                <p>
+                  {comparison.summary.evaluation_rule}: same sequence, at least 1 bp overlap.
+                  Reciprocal 50% coverage and family agreement are reported separately.
+                </p>
+              </div>
+            </div>
+            <DataTable
+              data={comparison.loci}
+              columns={comparisonColumns}
+              searchPlaceholder="Filter by arm, locus, sequence, family, or status"
+            />
+          </section>
+        </>
+      ) : null}
+
+      {tab === "pairs" && comparison ? (
+        <section className="panel table-panel">
+          <div className="section-heading">
+            <span className="section-number">03</span>
+            <div>
+              <h2>Overlap pairs</h2>
+              <p>
+                Multi-to-many pairs under the primary 1 bp rule. Unique-locus totals are never
+                expanded from this table.
+              </p>
+            </div>
+          </div>
+          <DataTable
+            data={comparison.pairs}
+            columns={pairColumns}
+            searchPlaceholder="Filter by sequence, locus, gene, or match status"
+          />
+        </section>
+      ) : null}
+
       {tab === "loci" ? (
         <section className="panel table-panel">
           <div className="section-heading">
             <span className="section-number">03</span>
             <div>
-              <h2>{entry.mode === "genome" ? "Assembled NLR loci" : "Classified NLR genes"}</h2>
-              <p>Sort and filter the complete result table.</p>
+              <h2>{annotation ? "DNA assembled NLR loci" : "Assembled NLR loci"}</h2>
+              <p>Sort and filter the complete DNA result table.</p>
             </div>
           </div>
-          {entry.mode === "genome" && genome ? (
+          {genome ? (
             <DataTable
               data={genome.loci}
               columns={locusColumns}
               searchPlaceholder="Filter by locus, sequence, family, or architecture"
             />
-          ) : annotation ? (
-            <DataTable
-              data={annotation.records}
-              columns={annotationColumns}
-              searchPlaceholder="Filter by gene, transcript, family, or architecture"
-            />
           ) : null}
+        </section>
+      ) : null}
+
+      {tab === "genes" && annotation ? (
+        <section className="panel table-panel">
+          <div className="section-heading">
+            <span className="section-number">03</span>
+            <div>
+              <h2>{genome ? "GFF3 classified NLR genes" : "Classified NLR genes"}</h2>
+              <p>Sort and filter the complete GFF3-guided result table.</p>
+            </div>
+          </div>
+          <DataTable
+            data={annotation.records}
+            columns={annotationColumns}
+            searchPlaceholder="Filter by gene, transcript, family, or architecture"
+          />
         </section>
       ) : null}
 

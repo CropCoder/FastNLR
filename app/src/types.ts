@@ -2,7 +2,7 @@
  * Shared TypeScript contracts for Tauri commands and desktop state.
  * Author: Jiwen Zhao (https://github.com/CropCoder)
  */
-export type InputMode = "genome" | "annotation";
+export type InputMode = "genome" | "combined" | "annotation";
 
 export type JobStatus =
   | "Pending"
@@ -16,6 +16,12 @@ export type JobPhase =
   | "ParsingAnnotation"
   | "Scanning"
   | "Writing"
+  | "GenomeScanning"
+  | "GenomeWriting"
+  | "AnnotationParsing"
+  | "AnnotationScanning"
+  | "AnnotationWriting"
+  | "Comparing"
   | "Completed"
   | "Failed"
   | "Canceled";
@@ -39,12 +45,13 @@ export interface InputInfo {
 
 export interface JobSnapshot {
   id: number;
-  kind: "Genome" | "Annotation";
+  kind: "Genome" | "Combined" | "Annotation";
   status: JobStatus;
   phase: JobPhase;
   scanned: number;
   estimated_total: number;
   error: string | null;
+  warning: string | null;
 }
 
 export interface OutputFile {
@@ -153,6 +160,86 @@ export interface AnnotationSummary {
   domains: AnnotationDomain[];
 }
 
+export interface ComparisonCounts {
+  prediction_loci_total: number;
+  reference_loci_total: number;
+  shared_prediction_loci: number;
+  shared_reference_loci: number;
+  prediction_only_potential: number;
+  reference_only_missed: number;
+  prediction_supported_rate: number | null;
+  potential_rate: number | null;
+  reference_detected_rate: number | null;
+  missed_rate: number | null;
+  shared_overlap_pair_count: number;
+  shared_prediction_loci_reciprocal50: number;
+  shared_reference_loci_reciprocal50: number;
+  prediction_only_potential_reciprocal50: number;
+  reference_only_missed_reciprocal50: number;
+  prediction_supported_rate_reciprocal50: number | null;
+  potential_rate_reciprocal50: number | null;
+  reference_detected_rate_reciprocal50: number | null;
+  missed_rate_reciprocal50: number | null;
+  shared_prediction_family_agree: number;
+  shared_reference_family_agree: number;
+  shared_prediction_family_agreement_rate: number | null;
+  shared_reference_family_agreement_rate: number | null;
+}
+
+export interface ComparisonSummary extends ComparisonCounts {
+  schema_version: string;
+  evaluation_rule: string;
+  primary_overlap: string;
+  matching_unit: string;
+  sensitivity_overlap: string;
+  type_rule: string;
+  result1_source: string;
+  result2_source: string;
+  reference_note: string;
+  per_sequence: Record<string, ComparisonCounts>;
+}
+
+export interface ComparisonLocusRow {
+  arm: "result1" | "result2";
+  locus_id: string;
+  seqid: string;
+  start0: number;
+  end0: number;
+  length_bp: number;
+  strand: string;
+  class: string;
+  family: string;
+  complete: boolean;
+  status: "shared" | "potential" | "missed";
+  reciprocal50_status: "shared" | "potential" | "missed";
+  overlap_pair_count: number;
+  reciprocal50_pair_count: number;
+  overlapping_locus_ids: string;
+  overlapping_families: string;
+  family_agree_any: boolean;
+}
+
+export interface ComparisonPairRow {
+  seqid: string;
+  result1_id: string;
+  result2_id: string;
+  result1_start0: number;
+  result1_end0: number;
+  result2_start0: number;
+  result2_end0: number;
+  overlap_bp: number;
+  result1_length_bp: number;
+  result2_length_bp: number;
+  reciprocal50: boolean;
+  family_match: boolean;
+}
+
+export interface ComparisonResults {
+  summary: ComparisonSummary;
+  loci: ComparisonLocusRow[];
+  pairs: ComparisonPairRow[];
+}
+
 export interface RunResults {
   mode: InputMode;
   prefix: string;
@@ -160,10 +247,11 @@ export interface RunResults {
   outputs: OutputFile[];
   genome: GenomeSummary | null;
   annotation: AnnotationSummary | null;
+  comparison: ComparisonResults | null;
+  warning: string | null;
 }
 
-export interface GenomeDraft {
-  mode: "genome";
+export interface GenomeDraftFields {
   inputPath: string;
   outputDir: string;
   plantClass: "monocot" | "dicot" | "";
@@ -186,6 +274,18 @@ export interface GenomeDraft {
   extraSignatures: string;
 }
 
+export interface GenomeDraft extends GenomeDraftFields {
+  mode: "genome";
+}
+
+export interface CombinedDraft extends GenomeDraftFields {
+  mode: "combined";
+  gffPath: string;
+  batch: number;
+  hmmFiles: string[];
+}
+
+/** Read-only compatibility shape for history created before joint mode. */
 export interface AnnotationDraft {
   mode: "annotation";
   inputPath: string;
@@ -196,7 +296,7 @@ export interface AnnotationDraft {
   hmmFiles: string[];
 }
 
-export type RunDraft = GenomeDraft | AnnotationDraft;
+export type RunDraft = GenomeDraft | CombinedDraft | AnnotationDraft;
 
 export interface AppSettings {
   defaultThreads: number;
@@ -218,6 +318,7 @@ export interface RunHistoryEntry {
   estimatedTotal: number;
   resultCount: number | null;
   error: string | null;
+  warning: string | null;
   draft: RunDraft;
 }
 

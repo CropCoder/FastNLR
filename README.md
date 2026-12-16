@@ -9,7 +9,7 @@
 [![CI](https://github.com/CropCoder/FastNLR/actions/workflows/rust.yml/badge.svg)](https://github.com/CropCoder/FastNLR/actions)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-2.0.4-green.svg)](https://github.com/CropCoder/FastNLR/releases)
+[![Version](https://img.shields.io/badge/version-2.1.0-green.svg)](https://github.com/CropCoder/FastNLR/releases)
 
 [Install](#install) · [Quick start](#quick-start) · [Features](#features) · [Performance](#performance) ·
 [Interfaces](#other-interfaces) · [Website](https://cropcoder.github.io/FastNLR/) · [Citation](#citation)
@@ -25,7 +25,8 @@ checkpoint resume, and coordinate-consistent multi-format outputs.
 
 NLR genes encode a major class of plant intracellular immune receptors and are a key target of
 disease-resistance breeding. FastNLR identifies complete and partial NLR loci directly from an
-assembled genome, or uses an optional GFF3 annotation to translate and classify gene proteins. It is distributed through
+assembled genome. An optional GFF3 annotation adds gene-protein HMM classification and a Rule V2
+comparison of the DNA and GFF3 result sets. It is distributed through
 [bioconda](https://anaconda.org/bioconda/fastnlr) as well as prebuilt release binaries and source.
 
 ## Install
@@ -41,9 +42,9 @@ conda install bioconda::fastnlr
 ### Prebuilt binary
 
 ```bash
-curl -L -o fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz \
-  https://github.com/CropCoder/FastNLR/releases/download/v2.0.4/fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz
-tar -xzf fastnlr-v2.0.4-x86_64-unknown-linux-gnu.tar.gz
+curl -L -o fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz \
+  https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz
 ./fastnlr --version
 ```
 
@@ -54,7 +55,7 @@ package or build from source.
 
 ### Desktop application — Windows and macOS
 
-FastNLR desktop builds provide genome-only and GFF3-guided workflows in a native application. Download
+FastNLR desktop builds provide genome-only and DNA + GFF3 joint workflows in a native application. Download
 them from the latest [GitHub Release](https://github.com/CropCoder/FastNLR/releases/latest).
 
 | Platform | Download | Requirements |
@@ -87,11 +88,10 @@ Package page: <https://anaconda.org/bioconda/fastnlr> · Packaging recipe: [`con
 #       .loci.fasta, .stats.tsv, .summary.txt, .summary.json
 fastnlr -i genome.fasta -o results -t 8 --plant-class dicot
 
-# 2. GFF3 mode — translate the longest CDS transcript per annotated gene,
-#    then classify the proteins with ordered HMM evidence only.
-#    -> annotation_results/<genome>.gff.{cds.fasta,proteins.fasta,domains.tsv,
-#       genes.tsv,nlr.tsv,nlr.gff3,skipped.tsv,summary.txt,summary.json}
-fastnlr -i genome.fasta --gff annotation.gff3 -o annotation_results
+# 2. DNA + GFF3 joint mode — finish DNA first, then translate the longest CDS transcript
+#    per annotated gene, classify proteins with ordered HMM evidence, and compare both sets
+#    -> results plus .gff.* outputs and .comparison.{summary.json,summary.txt,loci.tsv,pairs.tsv}
+fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot
 
 # 3. Resume a run (skips the expensive scan)
 fastnlr -i genome.fasta -o results --plant-class dicot --checkpoint ckpt/
@@ -108,6 +108,10 @@ details and benchmark results.
 `0 < tir_accept_p <= motif_accept_p`. A looser TIR threshold is rejected because TIR motifs
 have already passed the general motif-acceptance cutoff.
 
+`--plant-class monocot|dicot` is required whenever the DNA stage runs, including with `--gff`.
+If GFF3 parsing or scanning fails after DNA completion, FastNLR returns DNA-only success with a
+warning and does not write partial GFF3 or comparison files.
+
 ## Features
 
 - **Zero-config, self-contained binary** — the standard `mot.txt` (PWM) and `store.txt` (CDF)
@@ -121,7 +125,7 @@ have already passed the general motif-acceptance cutoff.
   recovers divergent NLR/RNL loci. It is **additive**: it never drops a locus that the exact
   motif-id combinations would have found (`--no-flexible-seed` restores the strict behaviour).
 - **HMM-assisted N-terminal domains** — when the PWM library does not identify a CC/TIR domain,
-  the locus is checked with the same bundled HMMER profiles used in GFF3-guided protein mode. HMM hits fill
+  the locus is checked with the same bundled HMMER profiles used in the GFF3 comparison stage. HMM hits fill
   that missing N-terminal domain instead of leaving a bare `NBARC-LRR`.
 - **Tandem-repeat aware assembly** — repeated or duplicated domain units and trailing NB-ARC
   segments are merged back into their parent locus, so one gene is not reported as several loci.
@@ -133,12 +137,12 @@ have already passed the general motif-acceptance cutoff.
   RNL/helper-CC profiles 21 and 23 and conservative `CC,1` seeds. This recovers ADR1-L1 without
   relaxing the global PWM p-value threshold. An optional 28-motif RNL/TIR library remains
   available for broader exploratory scans.
-- **GFF3-guided protein mode** — with `--gff`, FastNLR selects the longest CDS transcript per
-  annotated gene, streams the genome to extract and translate CDS, then classifies the proteins
-  with 23 bundled Pfam HMMs. The 18 LRR models are scanned only for NB-ARC/TIR candidates.
-  LRR must lie after NB-ARC to count as C-terminal evidence. The output reports
-  gene/transcript coordinates, protein/CDS/genomic domain coordinates, structural class,
-  completeness and biological family (`TNL` / `RNL` / `CNL` / `NB-only` / `TIR-only`).
+- **GFF3-guided comparison mode** — with `--gff`, FastNLR first completes and writes the DNA
+  genome-mode result, then selects the longest CDS transcript per annotated gene, translates
+  proteins, classifies them with 23 bundled Pfam HMMs, and writes Rule V2 comparison counts,
+  rates, unique-locus lists and overlap pairs. The 18 LRR models are scanned only for NB-ARC/TIR
+  candidates, and LRR must lie after NB-ARC to count as C-terminal evidence. Result2 is an
+  annotation-derived internal reference, not an independent experimental gold standard.
 - **Genome-only remainder** — direct protein FASTA input is no longer supported. Without GFF3,
   FastNLR runs the original six-frame motif assembly pipeline.
 - **Strict resumable runs** — checkpoints include input/profile/configuration fingerprints and are
@@ -182,10 +186,10 @@ must not be interpreted as independent overall accuracy.
 
 ## Other interfaces
 
-- **Desktop app** — the Tauri 2 application in `app/` provides native Windows and macOS workflows,
-  live progress and cancellation, persistent run history, result tables, summary charts, and an
-  interactive chromosome panorama with locus filtering and density curves while reusing the same
-  `nlr-service` execution layer.
+- **Desktop app** — the Tauri 2 application in `app/` provides native Windows and macOS DNA or
+  DNA + GFF3 joint workflows, live stage progress and cancellation, persistent run history,
+  comparison tables, result tables, summary charts, and an interactive chromosome panorama while
+  reusing the same `nlr-service` execution layer.
 - **AI agents** — the `skills/fastnlr/` directory provides a portable Agent Skill for Codex and
   Claude Code.
 - **Publication plots** — the `visualization/` R scripts turn `summary.json` into chromosome maps

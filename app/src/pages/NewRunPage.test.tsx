@@ -24,7 +24,7 @@ describe("NewRunPage", () => {
     useAppStore.setState({
       initialized: true,
       runtime: {
-        version: "2.0.4",
+        version: "2.1.0",
         os: "linux",
         arch: "x86_64",
         logicalCpus: 8,
@@ -50,7 +50,9 @@ describe("NewRunPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Advanced parameters/i }));
 
     expect(screen.getByText("Custom HMM files")).toBeInTheDocument();
-    expect(screen.queryByText("Keep partial loci")).not.toBeInTheDocument();
+    expect(screen.getByText("Keep partial loci")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Plant class/i)).toBeInTheDocument();
+    expect(screen.getByText("DNA + GFF3 joint annotation")).toBeInTheDocument();
   });
 
   it("maps genome form values to the backend draft contract", () => {
@@ -92,21 +94,57 @@ describe("NewRunPage", () => {
     }
   });
 
-  it("maps optional GFF3 form values to the annotation draft contract", () => {
+  it("maps optional GFF3 form values to the combined draft contract", () => {
     const values = {
       ...newRunTestHelpers.baseDefaults(),
       inputPath: "/data/genome.fa",
       gffPath: "/data/annotation.gff3",
       outputDir: "/data/results",
+      plantClass: "dicot" as const,
       threads: 8,
       batch: 250,
+      hmmFiles: ["/data/custom.hmm"],
     };
     const draft = newRunTestHelpers.formToDraft(values);
-    expect(draft.mode).toBe("annotation");
-    if (draft.mode === "annotation") {
+    expect(draft.mode).toBe("combined");
+    if (draft.mode === "combined") {
       expect(draft.inputPath).toBe("/data/genome.fa");
       expect(draft.gffPath).toBe("/data/annotation.gff3");
+      expect(draft.plantClass).toBe("dicot");
       expect(draft.batch).toBe(250);
+      expect(draft.hmmFiles).toEqual(["/data/custom.hmm"]);
+      expect(draft.flank).toBe(2000);
     }
+  });
+
+  it("requires plant class when GFF3 is supplied", () => {
+    const result = newRunTestHelpers.formSchema.safeParse({
+      ...newRunTestHelpers.baseDefaults(),
+      inputPath: "/data/genome.fa",
+      gffPath: "/data/annotation.gff3",
+      outputDir: "/data/results",
+      plantClass: "",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.path[0] === "plantClass")).toBe(
+        true,
+      );
+    }
+  });
+
+  it("converts legacy GFF3 drafts to a joint form that requires plant class", () => {
+    const form = newRunTestHelpers.draftToForm({
+      mode: "annotation",
+      inputPath: "/data/genome.fa",
+      gffPath: "/data/annotation.gff3",
+      outputDir: "/data/results",
+      threads: 4,
+      batch: 250,
+      hmmFiles: [],
+    });
+    expect(form.gffPath).toBe("/data/annotation.gff3");
+    expect(form.plantClass).toBe("");
+    expect(newRunTestHelpers.formSchema.safeParse(form).success).toBe(false);
   });
 });

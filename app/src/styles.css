@@ -925,6 +925,12 @@ input:focus-visible {
   color: #866917;
 }
 
+.alert.info {
+  border: 1px solid #d6d1f6;
+  background: #f3f0ff;
+  color: #5f5197;
+}
+
 .launch-bar {
   display: flex;
   align-items: center;
@@ -1257,6 +1263,14 @@ input:focus-visible {
   gap: 10px;
 }
 
+.metrics-grid.comparison-overview-grid {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.comparison-rates-grid {
+  margin-top: 10px;
+}
+
 .metric-card {
   position: relative;
   min-height: 108px;
@@ -1344,8 +1358,10 @@ input:focus-visible {
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   width: fit-content;
+  max-width: 100%;
   margin-bottom: 14px;
   padding: 3px;
   border: 1px solid var(--line);
@@ -1725,6 +1741,11 @@ input:focus-visible {
   color: #6b5bad;
 }
 
+.history-mode.combined {
+  background: #e8f6f3;
+  color: #2d786d;
+}
+
 .history-main {
   min-width: 0;
 }
@@ -1769,6 +1790,12 @@ input:focus-visible {
 .history-error {
   margin: 8px 0 0;
   color: #b2504c;
+  font-size: 9px;
+}
+
+.history-warning {
+  margin: 8px 0 0;
+  color: #866917;
   font-size: 9px;
 }
 

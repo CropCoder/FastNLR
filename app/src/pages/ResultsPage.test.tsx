@@ -7,7 +7,11 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ResultsPage } from "./ResultsPage";
 import { useAppStore } from "../store/appStore";
-import type { RunHistoryEntry, RunResults } from "../types";
+import type {
+  ComparisonSummary,
+  RunHistoryEntry,
+  RunResults,
+} from "../types";
 
 const loadResults = vi.fn();
 
@@ -31,6 +35,7 @@ const entry: RunHistoryEntry = {
   estimatedTotal: 10,
   resultCount: 2,
   error: null,
+  warning: null,
   draft: {
     mode: "genome",
     inputPath: "/data/genome.fa",
@@ -102,6 +107,50 @@ const results: RunResults = {
     ],
   },
   annotation: null,
+  comparison: null,
+  warning: null,
+};
+
+if (entry.draft.mode !== "genome") {
+  throw new Error("fixture draft must be genome mode");
+}
+const genomeDraft = entry.draft;
+
+const comparisonSummary: ComparisonSummary = {
+  schema_version: "fastnlr-comparison-v1",
+  evaluation_rule: "NLR-Locus-Accuracy-Rule-V2",
+  primary_overlap: "same_seqid_1bp",
+  matching_unit: "unique_multi_to_many",
+  sensitivity_overlap: "reciprocal_50pct",
+  type_rule: "location_only_family_separate",
+  result1_source: "dna_motif_assembly",
+  result2_source: "gff3_hmm_longest_cds",
+  reference_note:
+    "Result2 is an internal GFF3-HMM-derived reference, not an independent experimental gold standard.",
+  prediction_loci_total: 2,
+  reference_loci_total: 1,
+  shared_prediction_loci: 1,
+  shared_reference_loci: 1,
+  prediction_only_potential: 1,
+  reference_only_missed: 0,
+  prediction_supported_rate: 0.5,
+  potential_rate: 0.5,
+  reference_detected_rate: 1,
+  missed_rate: 0,
+  shared_overlap_pair_count: 1,
+  shared_prediction_loci_reciprocal50: 1,
+  shared_reference_loci_reciprocal50: 1,
+  prediction_only_potential_reciprocal50: 1,
+  reference_only_missed_reciprocal50: 0,
+  prediction_supported_rate_reciprocal50: 0.5,
+  potential_rate_reciprocal50: 0.5,
+  reference_detected_rate_reciprocal50: 1,
+  missed_rate_reciprocal50: 0,
+  shared_prediction_family_agree: 1,
+  shared_reference_family_agree: 1,
+  shared_prediction_family_agreement_rate: 1,
+  shared_reference_family_agreement_rate: 1,
+  per_sequence: {},
 };
 
 describe("ResultsPage", () => {
@@ -223,6 +272,8 @@ describe("ResultsPage", () => {
           },
         ],
       },
+      comparison: null,
+      warning: null,
     });
 
     render(
@@ -244,5 +295,163 @@ describe("ResultsPage", () => {
     expect(await screen.findByText("g1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Domain hits/i }));
     expect(await screen.findByText("PF00931")).toBeInTheDocument();
+  });
+
+  it("renders joint DNA/GFF3 comparison metrics and locus/pair lists", async () => {
+    const combinedEntry: RunHistoryEntry = {
+      ...entry,
+      id: "run-combined",
+      mode: "combined",
+      draft: {
+        ...genomeDraft,
+        mode: "combined",
+        gffPath: "/data/annotation.gff3",
+        batch: 250,
+        hmmFiles: [],
+      },
+    };
+    useAppStore.setState({ history: [combinedEntry] });
+    loadResults.mockResolvedValue({
+      ...results,
+      mode: "combined",
+      annotation: {
+        proteinsScanned: 12,
+        nlrTotal: 1,
+        completeNlrTotal: 1,
+        genesWithCds: 12,
+        skippedGenes: 0,
+        elapsed: "1.20s",
+        modelLabels: ["PF00931(NB-ARC)"],
+        modelLibraryVersion: "FastNLR-Pfam-HMM-23-2026-11-11",
+        modelCount: 23,
+        typeCounts: { "CC-NBARC-LRR": 1 },
+        completeTypeCounts: { "CC-NBARC-LRR": 1 },
+        familyCounts: { CNL: 1 },
+        records: [],
+        domains: [],
+      },
+      comparison: {
+        summary: comparisonSummary,
+        loci: [
+          {
+            arm: "result1",
+            locus_id: "chr1_nlr1",
+            seqid: "chr1",
+            start0: 100,
+            end0: 900,
+            length_bp: 800,
+            strand: "+",
+            class: "CC-NBARC-LRR",
+            family: "CNL",
+            complete: true,
+            status: "shared",
+            reciprocal50_status: "shared",
+            overlap_pair_count: 1,
+            reciprocal50_pair_count: 1,
+            overlapping_locus_ids: "g1",
+            overlapping_families: "CNL",
+            family_agree_any: true,
+          },
+          {
+            arm: "result1",
+            locus_id: "chr1_nlr2",
+            seqid: "chr1",
+            start0: 1200,
+            end0: 2100,
+            length_bp: 900,
+            strand: "-",
+            class: "CC-NBARC-LRR",
+            family: "CNL",
+            complete: true,
+            status: "potential",
+            reciprocal50_status: "potential",
+            overlap_pair_count: 0,
+            reciprocal50_pair_count: 0,
+            overlapping_locus_ids: "",
+            overlapping_families: "",
+            family_agree_any: false,
+          },
+        ],
+        pairs: [
+          {
+            seqid: "chr1",
+            result1_id: "chr1_nlr1",
+            result2_id: "g1",
+            result1_start0: 100,
+            result1_end0: 900,
+            result2_start0: 120,
+            result2_end0: 850,
+            overlap_bp: 730,
+            result1_length_bp: 800,
+            result2_length_bp: 730,
+            reciprocal50: true,
+            family_match: true,
+          },
+        ],
+      },
+      warning: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/results/run-combined"]}>
+        <Routes>
+          <Route path="/results/:historyId" element={<ResultsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(loadResults).toHaveBeenCalled());
+    expect(screen.getByText("DNA + GFF3 comparison")).toBeInTheDocument();
+    expect(screen.getByText("Result1 · DNA")).toBeInTheDocument();
+    expect(screen.getByText("Shared (1 bp)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Comparison/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Comparison/i }));
+    expect(await screen.findByText("chr1_nlr2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Overlap pairs/i }));
+    expect(await screen.findByText("g1")).toBeInTheDocument();
+    expect(screen.getByText("chr1_nlr1")).toBeInTheDocument();
+  });
+
+  it("shows a DNA-only fallback warning without comparison tabs", async () => {
+    const fallbackWarning =
+      "GFF3 stage failed; DNA-only results retained and comparison skipped.";
+    const fallbackEntry: RunHistoryEntry = {
+      ...entry,
+      id: "run-fallback",
+      mode: "combined",
+      warning: fallbackWarning,
+      draft: {
+        ...genomeDraft,
+        mode: "combined",
+        gffPath: "/data/annotation.gff3",
+        batch: 250,
+        hmmFiles: [],
+      },
+    };
+    useAppStore.setState({ history: [fallbackEntry] });
+    loadResults.mockResolvedValue({
+      ...results,
+      mode: "combined",
+      annotation: null,
+      comparison: null,
+      warning: fallbackWarning,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/results/run-fallback"]}>
+        <Routes>
+          <Route path="/results/:historyId" element={<ResultsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(loadResults).toHaveBeenCalled());
+    expect(screen.getByText(fallbackWarning)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Comparison/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /NLR loci/i })).toBeInTheDocument();
   });
 });

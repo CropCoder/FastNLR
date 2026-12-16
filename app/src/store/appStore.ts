@@ -77,13 +77,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const interruptedAt = new Date().toISOString();
     let historyChanged = false;
     const compatibleHistory = (persisted?.history ?? []).filter(
-      (entry) => entry.mode === "genome" || entry.mode === "annotation",
+      (entry) =>
+        entry.mode === "genome" ||
+        entry.mode === "combined" ||
+        entry.mode === "annotation",
     );
     const history = compatibleHistory.map((entry) => {
-      if (entry.status !== "Running" && entry.status !== "Pending") return entry;
+      if (entry.warning === undefined) historyChanged = true;
+      const normalized = { ...entry, warning: entry.warning ?? null };
+      if (entry.status !== "Running" && entry.status !== "Pending") return normalized;
       historyChanged = true;
       return {
-        ...entry,
+        ...normalized,
         status: "Interrupted" as const,
         phase: "Interrupted" as const,
         finishedAt: entry.finishedAt ?? interruptedAt,

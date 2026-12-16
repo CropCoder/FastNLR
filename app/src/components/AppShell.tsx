@@ -50,6 +50,7 @@ export function AppShell() {
           scanned: snapshot.scanned,
           estimatedTotal: snapshot.estimated_total,
           error: snapshot.error,
+          warning: snapshot.warning,
           finishedAt:
             snapshot.status === "Completed" ||
             snapshot.status === "Failed" ||
@@ -165,7 +166,7 @@ export function AppShell() {
         )}
 
         <div className="sidebar-footer">
-          <span>v{runtime?.version ?? "2.0.4"}</span>
+          <span>v{runtime?.version ?? "2.1.0"}</span>
           <span>
             {runtime?.os ?? "desktop"} / {runtime?.arch ?? "native"}
           </span>

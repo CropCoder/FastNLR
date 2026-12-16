@@ -34,9 +34,9 @@ import {
 import { formatBytes } from "../lib/format";
 import { useAppStore } from "../store/appStore";
 import type {
+  CombinedDraft,
   GenomeDraft,
   InputInfo,
-  InputMode,
   AnnotationDraft,
   RunDraft,
   RunHistoryEntry,
@@ -112,11 +112,11 @@ const formSchema = z
     hmmFiles: z.array(z.string()),
   })
   .superRefine((values, context) => {
-    if (!values.gffPath.trim() && !values.plantClass) {
+    if (!values.plantClass) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["plantClass"],
-        message: "Select the plant class for six-frame genome annotation",
+        message: "Select the plant class; the DNA genome stage always runs",
       });
     }
     if (Number(values.motifPrelimP) < Number(values.motifAcceptP)) {
@@ -126,7 +126,7 @@ const formSchema = z
         message: "Prefilter probability must be greater than or equal to the accept probability",
       });
     }
-    if (!values.gffPath.trim() && values.plantClass) {
+    if (values.plantClass) {
       const profileTir = values.plantClass === "monocot" ? 1e-6 : 1e-7;
       const effectiveTir = values.tirAcceptP.trim()
         ? Number(values.tirAcceptP)
@@ -198,12 +198,29 @@ function draftToForm(draft: RunDraft): FormValues {
 
 function formToDraft(values: FormValues): RunDraft {
   if (values.gffPath.trim()) {
-    const draft: AnnotationDraft = {
-      mode: "annotation",
+    const draft: CombinedDraft = {
+      mode: "combined",
       inputPath: values.inputPath,
       gffPath: values.gffPath.trim(),
       outputDir: values.outputDir,
+      plantClass: values.plantClass,
       threads: values.threads,
+      flank: values.flank,
+      seqsPerThread: values.seqsPerThread,
+      checkpointDir: values.checkpointDir,
+      motifAcceptP: values.motifAcceptP,
+      motifPrelimP: values.motifPrelimP,
+      tirAcceptP: values.tirAcceptP,
+      flexibleSeed: values.flexibleSeed,
+      noFlexibleSeed: values.noFlexibleSeed,
+      requirePloop: values.requirePloop,
+      relaxedSeed: values.relaxedSeed,
+      keepPartialLoci: values.keepPartialLoci,
+      motFile: values.motFile,
+      storeFile: values.storeFile,
+      motifCategories: values.motifCategories,
+      extraSeeds: values.extraSeeds,
+      extraSignatures: values.extraSignatures,
       batch: values.batch,
       hmmFiles: values.hmmFiles,
     };
@@ -288,7 +305,7 @@ export function NewRunPage() {
   });
 
   const gffPath = watch("gffPath");
-  const mode: InputMode = gffPath.trim() ? "annotation" : "genome";
+  const mode: "genome" | "combined" = gffPath.trim() ? "combined" : "genome";
   const hmmFiles = watch("hmmFiles");
   const noFlexibleSeed = watch("noFlexibleSeed");
   const inputPath = watch("inputPath");
@@ -391,6 +408,7 @@ export function NewRunPage() {
         estimatedTotal: 0,
         resultCount: null,
         error: null,
+        warning: null,
         draft,
       };
       addHistory(entry);
@@ -437,11 +455,11 @@ export function NewRunPage() {
           <div className="mode-summary">
             <span className="mode-index">{mode === "genome" ? "01" : "02"}</span>
             <span>
-              <strong>{mode === "genome" ? "Six-frame genome annotation" : "GFF3-guided protein annotation"}</strong>
+              <strong>{mode === "genome" ? "Six-frame genome annotation" : "DNA + GFF3 joint annotation"}</strong>
               <small>
                 {mode === "genome"
                   ? "No annotation supplied: scan all six translated frames."
-                  : "Longest CDS transcript per gene is translated and classified with ordered HMM evidence."}
+                  : "Run DNA first, then GFF3 protein HMM classification, then compare both result sets."}
               </small>
             </span>
           </div>
@@ -482,7 +500,7 @@ export function NewRunPage() {
               <div className="input-with-button">
                 <input
                   id="gff-path"
-                  placeholder="Leave empty for six-frame genome annotation"
+                  placeholder="Leave empty for DNA-only genome annotation"
                   {...register("gffPath")}
                 />
                 <button type="button" className="btn secondary" onClick={chooseGffAnnotation}>
@@ -499,7 +517,7 @@ export function NewRunPage() {
                 ) : null}
               </div>
               <small>
-                When supplied, FastNLR uses the longest CDS transcript per gene and skips six-frame translation.
+                When supplied, FastNLR still runs the DNA genome stage first, then GFF3-guided protein classification and Rule V2 comparison.
               </small>
             </div>
 
@@ -519,20 +537,18 @@ export function NewRunPage() {
               {errors.outputDir ? <p className="field-error">{errors.outputDir.message}</p> : null}
             </div>
 
-            {mode === "genome" ? (
-              <div className="field">
-                <label htmlFor="plant-class">Plant class</label>
-                <select id="plant-class" {...register("plantClass")}>
-                  <option value="">Select monocot or dicot</option>
-                  <option value="monocot">Monocot</option>
-                  <option value="dicot">Dicot</option>
-                </select>
-                <small>Required for DNA mode; controls TIR thresholds and TIR-only filtering.</small>
-                {errors.plantClass ? (
-                  <p className="field-error">{errors.plantClass.message}</p>
-                ) : null}
-              </div>
-            ) : null}
+            <div className="field">
+              <label htmlFor="plant-class">Plant class</label>
+              <select id="plant-class" {...register("plantClass")}>
+                <option value="">Select monocot or dicot</option>
+                <option value="monocot">Monocot</option>
+                <option value="dicot">Dicot</option>
+              </select>
+              <small>Required because the DNA genome stage always runs; controls TIR thresholds and filtering.</small>
+              {errors.plantClass ? (
+                <p className="field-error">{errors.plantClass.message}</p>
+              ) : null}
+            </div>
 
             <div className="field">
               <label htmlFor="threads">
@@ -580,108 +596,103 @@ export function NewRunPage() {
           {advanced ? (
             <div className="advanced-content">
               <div className="form-grid three-column">
-                {mode === "genome" ? (
-                  <>
-                    <Field
-                      label="Flank bases"
-                      hint="Additional bases added around each locus when extracting the loci FASTA."
-                      error={errors.flank?.message}
-                    >
-                      <input type="number" min={0} {...register("flank", { valueAsNumber: true })} />
-                    </Field>
-                    <Field
-                      label="Fragments per batch"
-                      hint="Controls scan batch size and memory granularity."
-                      error={errors.seqsPerThread?.message}
-                    >
-                      <input
-                        type="number"
-                        min={1}
-                        {...register("seqsPerThread", { valueAsNumber: true })}
-                      />
-                    </Field>
-                    <Field label="Checkpoint directory">
-                      <input placeholder="Optional" {...register("checkpointDir")} />
-                    </Field>
-                    <Field
-                      label="Motif accept p"
-                      hint="Final motif acceptance threshold. Larger values improve recall but may add weaker hits."
-                      error={errors.motifAcceptP?.message}
-                    >
-                      <input {...register("motifAcceptP")} />
-                    </Field>
-                    <Field
-                      label="Motif prefilter p"
-                      hint="Cheap prefilter applied before full motif scoring."
-                      error={errors.motifPrelimP?.message}
-                    >
-                      <input {...register("motifPrelimP")} />
-                    </Field>
-                    <Field
-                      label="TIR accept p"
-                      hint="Optional override. Leave blank to use the selected plant-class preset."
-                      error={errors.tirAcceptP?.message}
-                    >
-                      <input {...register("tirAcceptP")} />
-                    </Field>
-                    <Field
-                      label="Flexible seed minimum"
-                      hint="Minimum ordered NB-ARC motif count required for a flexible seed."
-                    >
-                      <input type="number" min={1} {...register("flexibleSeed")} />
-                    </Field>
-                    <Field
-                      label="Relaxed seed minimum"
-                      hint="Legacy relaxed seeding mode. It requires flexible seeding to be disabled."
-                      error={errors.relaxedSeed?.message}
-                    >
-                      <input
-                        type="number"
-                        min={1}
-                        placeholder="Optional"
-                        disabled={!noFlexibleSeed}
-                        {...register("relaxedSeed")}
-                      />
-                    </Field>
-                  </>
-                ) : (
-                  <>
-                    <Field
-                      label="Genes per batch"
-                      hint="Controls CDS extraction and HMM scan batch size."
-                      error={errors.batch?.message}
-                    >
-                      <input type="number" min={1} {...register("batch", { valueAsNumber: true })} />
-                    </Field>
-                  </>
-                )}
+                <Field
+                  label="Flank bases"
+                  hint="Additional bases added around each DNA locus when extracting the loci FASTA."
+                  error={errors.flank?.message}
+                >
+                  <input type="number" min={0} {...register("flank", { valueAsNumber: true })} />
+                </Field>
+                <Field
+                  label="Fragments per batch"
+                  hint="Controls DNA scan batch size and memory granularity."
+                  error={errors.seqsPerThread?.message}
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    {...register("seqsPerThread", { valueAsNumber: true })}
+                  />
+                </Field>
+                <Field label="Checkpoint directory">
+                  <input placeholder="Optional" {...register("checkpointDir")} />
+                </Field>
+                <Field
+                  label="Motif accept p"
+                  hint="Final motif acceptance threshold. Larger values improve recall but may add weaker hits."
+                  error={errors.motifAcceptP?.message}
+                >
+                  <input {...register("motifAcceptP")} />
+                </Field>
+                <Field
+                  label="Motif prefilter p"
+                  hint="Cheap prefilter applied before full motif scoring."
+                  error={errors.motifPrelimP?.message}
+                >
+                  <input {...register("motifPrelimP")} />
+                </Field>
+                <Field
+                  label="TIR accept p"
+                  hint="Optional override. Leave blank to use the selected plant-class preset."
+                  error={errors.tirAcceptP?.message}
+                >
+                  <input {...register("tirAcceptP")} />
+                </Field>
+                <Field
+                  label="Flexible seed minimum"
+                  hint="Minimum ordered NB-ARC motif count required for a flexible seed."
+                >
+                  <input type="number" min={1} {...register("flexibleSeed")} />
+                </Field>
+                <Field
+                  label="Relaxed seed minimum"
+                  hint="Legacy relaxed seeding mode. It requires flexible seeding to be disabled."
+                  error={errors.relaxedSeed?.message}
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Optional"
+                    disabled={!noFlexibleSeed}
+                    {...register("relaxedSeed")}
+                  />
+                </Field>
+                {mode === "combined" ? (
+                  <Field
+                    label="Genes per batch"
+                    hint="Controls CDS extraction and HMM scan batch size for the GFF3 stage."
+                    error={errors.batch?.message}
+                  >
+                    <input type="number" min={1} {...register("batch", { valueAsNumber: true })} />
+                  </Field>
+                ) : null}
               </div>
 
-              {mode === "genome" ? (
-                <div className="check-grid">
-                  <label className="check-card">
-                    <input type="checkbox" {...register("noFlexibleSeed")} />
-                    <span>
-                      <strong>Disable flexible seeding</strong>
-                      <small>Use only exact motif-id seed combinations.</small>
-                    </span>
-                  </label>
-                  <label className="check-card">
-                    <input type="checkbox" {...register("requirePloop")} />
-                    <span>
-                      <strong>Require P-loop</strong>
-                      <small>Higher precision for flexible seeds.</small>
-                    </span>
-                  </label>
-                  <label className="check-card">
-                    <input type="checkbox" {...register("keepPartialLoci")} />
-                    <span>
-                      <strong>Keep partial loci</strong>
-                      <small>Restore legacy permissive filtering.</small>
-                    </span>
-                  </label>
-                </div>
-              ) : (
+              <div className="check-grid">
+                <label className="check-card">
+                  <input type="checkbox" {...register("noFlexibleSeed")} />
+                  <span>
+                    <strong>Disable flexible seeding</strong>
+                    <small>Use only exact motif-id seed combinations.</small>
+                  </span>
+                </label>
+                <label className="check-card">
+                  <input type="checkbox" {...register("requirePloop")} />
+                  <span>
+                    <strong>Require P-loop</strong>
+                    <small>Higher precision for flexible seeds.</small>
+                  </span>
+                </label>
+                <label className="check-card">
+                  <input type="checkbox" {...register("keepPartialLoci")} />
+                  <span>
+                    <strong>Keep partial loci</strong>
+                    <small>Restore legacy permissive filtering.</small>
+                  </span>
+                </label>
+              </div>
+
+              {mode === "combined" ? (
                 <div className="hmm-section">
                   <div className="inline-heading">
                     <div>
@@ -717,39 +728,35 @@ export function NewRunPage() {
                     <p className="muted-copy">Using the embedded NB-ARC, TIR, CC, and LRR profiles.</p>
                   )}
                 </div>
-              )}
-
-              {mode === "genome" ? (
-                <div className="form-grid two-column advanced-files">
-                  <Field label="Custom mot.txt">
-                    <div className="input-with-button">
-                      <input placeholder="Use embedded profile" {...register("motFile")} />
-                      <button type="button" className="btn ghost" onClick={() => chooseModelFiles("motFile")}>
-                        Browse
-                      </button>
-                    </div>
-                  </Field>
-                  <Field label="Custom store.txt">
-                    <div className="input-with-button">
-                      <input placeholder="Use embedded profile" {...register("storeFile")} />
-                      <button type="button" className="btn ghost" onClick={() => chooseModelFiles("storeFile")}>
-                        Browse
-                      </button>
-                    </div>
-                  </Field>
-                  <>
-                    <Field label="Motif categories">
-                      <input placeholder="21=CC,22=CC,25=TIR" {...register("motifCategories")} />
-                    </Field>
-                    <Field label="Extra seed combinations">
-                      <input placeholder="21,4;22,4" {...register("extraSeeds")} />
-                    </Field>
-                    <Field label="Extra signatures">
-                      <input placeholder="21,4;22,4" {...register("extraSignatures")} />
-                    </Field>
-                  </>
-                </div>
               ) : null}
+
+              <div className="form-grid two-column advanced-files">
+                <Field label="Custom mot.txt">
+                  <div className="input-with-button">
+                    <input placeholder="Use embedded profile" {...register("motFile")} />
+                    <button type="button" className="btn ghost" onClick={() => chooseModelFiles("motFile")}>
+                      Browse
+                    </button>
+                  </div>
+                </Field>
+                <Field label="Custom store.txt">
+                  <div className="input-with-button">
+                    <input placeholder="Use embedded profile" {...register("storeFile")} />
+                    <button type="button" className="btn ghost" onClick={() => chooseModelFiles("storeFile")}>
+                      Browse
+                    </button>
+                  </div>
+                </Field>
+                <Field label="Motif categories">
+                  <input placeholder="21=CC,22=CC,25=TIR" {...register("motifCategories")} />
+                </Field>
+                <Field label="Extra seed combinations">
+                  <input placeholder="21,4;22,4" {...register("extraSeeds")} />
+                </Field>
+                <Field label="Extra signatures">
+                  <input placeholder="21,4;22,4" {...register("extraSignatures")} />
+                </Field>
+              </div>
             </div>
           ) : null}
         </section>
@@ -760,11 +767,11 @@ export function NewRunPage() {
           <div>
             <Gauge size={18} />
             <span>
-              <strong>{mode === "genome" ? "Genome annotation" : "GFF3 protein annotation"}</strong>
+              <strong>{mode === "genome" ? "Genome annotation" : "DNA + GFF3 joint comparison"}</strong>
               <small>
                 {mode === "genome"
                   ? "Outputs include loci FASTA, GFF, BED, statistics, and summary JSON."
-                  : "Outputs include CDS/protein FASTA, domain evidence, NLR genes, GFF3, and summaries."}
+                  : "Outputs include DNA results, GFF3 protein results, and Rule V2 shared/unique lists."}
               </small>
             </span>
           </div>

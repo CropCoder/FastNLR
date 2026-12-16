@@ -7,6 +7,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type {
+  GenomeDraftFields,
   InputInfo,
   InputMode,
   JobSnapshot,
@@ -22,7 +23,7 @@ function isTauriRuntime() {
 export async function getRuntimeInfo(): Promise<RuntimeInfo> {
   if (!isTauriRuntime()) {
     return {
-      version: "2.0.4",
+      version: "2.1.0",
       os: "browser",
       arch: "web",
       logicalCpus: navigator.hardwareConcurrency || 1,
@@ -90,42 +91,51 @@ export async function pickDirectory(title: string): Promise<string | null> {
 
 export async function startRun(draft: RunDraft): Promise<number> {
   if (!isTauriRuntime()) throw new Error("FastNLR jobs can only run in the desktop app.");
+  if (draft.mode === "annotation") {
+    throw new Error(
+      "Legacy GFF3-only runs must be reopened as a DNA + GFF3 joint run with a plant class.",
+    );
+  }
   return invoke<number>(
-    draft.mode === "genome" ? "start_genome_job" : "start_annotation_job",
+    draft.mode === "genome" ? "start_genome_job" : "start_combined_job",
     { request: toBackendRequest(draft) },
   );
 }
 
-export function toBackendRequest(draft: RunDraft) {
-  if (draft.mode === "genome") {
-    return {
-      inputPath: draft.inputPath,
-      outputDir: draft.outputDir,
-      plantClass: draft.plantClass || null,
-      threads: draft.threads,
-      flank: draft.flank,
-      seqsPerThread: draft.seqsPerThread,
-      checkpointDir: draft.checkpointDir || null,
-      motifAcceptP: Number(draft.motifAcceptP),
-      motifPrelimP: Number(draft.motifPrelimP),
-      tirAcceptP: draft.tirAcceptP.trim() ? Number(draft.tirAcceptP) : null,
-      flexibleSeed: draft.flexibleSeed ? Number(draft.flexibleSeed) : null,
-      noFlexibleSeed: draft.noFlexibleSeed,
-      requirePloop: draft.requirePloop,
-      relaxedSeed: draft.relaxedSeed ? Number(draft.relaxedSeed) : null,
-      keepPartialLoci: draft.keepPartialLoci,
-      motFile: draft.motFile || null,
-      storeFile: draft.storeFile || null,
-      motifCategories: draft.motifCategories ? [draft.motifCategories] : [],
-      extraSeeds: draft.extraSeeds ? [draft.extraSeeds] : [],
-      extraSignatures: draft.extraSignatures ? [draft.extraSignatures] : [],
-    };
-  }
+function genomeRequestFields(draft: GenomeDraftFields) {
   return {
     inputPath: draft.inputPath,
-    gffPath: draft.gffPath,
     outputDir: draft.outputDir,
+    plantClass: draft.plantClass || null,
     threads: draft.threads,
+    flank: draft.flank,
+    seqsPerThread: draft.seqsPerThread,
+    checkpointDir: draft.checkpointDir || null,
+    motifAcceptP: Number(draft.motifAcceptP),
+    motifPrelimP: Number(draft.motifPrelimP),
+    tirAcceptP: draft.tirAcceptP.trim() ? Number(draft.tirAcceptP) : null,
+    flexibleSeed: draft.flexibleSeed ? Number(draft.flexibleSeed) : null,
+    noFlexibleSeed: draft.noFlexibleSeed,
+    requirePloop: draft.requirePloop,
+    relaxedSeed: draft.relaxedSeed ? Number(draft.relaxedSeed) : null,
+    keepPartialLoci: draft.keepPartialLoci,
+    motFile: draft.motFile || null,
+    storeFile: draft.storeFile || null,
+    motifCategories: draft.motifCategories ? [draft.motifCategories] : [],
+    extraSeeds: draft.extraSeeds ? [draft.extraSeeds] : [],
+    extraSignatures: draft.extraSignatures ? [draft.extraSignatures] : [],
+  };
+}
+
+export function toBackendRequest(draft: RunDraft) {
+  if (draft.mode === "annotation") {
+    throw new Error("Legacy GFF3-only drafts cannot be submitted directly.");
+  }
+  const genome = genomeRequestFields(draft);
+  if (draft.mode === "genome") return genome;
+  return {
+    ...genome,
+    gffPath: draft.gffPath,
     batch: draft.batch,
     hmmFiles: draft.hmmFiles,
   };

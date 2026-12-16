@@ -84,7 +84,7 @@ fn write_fixture(dir: &Path) -> (PathBuf, PathBuf, usize) {
     (genome_path, gff_path, protein.len())
 }
 
-fn run_annotation(
+fn run_combined(
     genome: &Path,
     gff: &Path,
     output: &Path,
@@ -99,6 +99,8 @@ fn run_annotation(
             gff.to_str().unwrap(),
             "-o",
             output.to_str().unwrap(),
+            "--plant-class",
+            "dicot",
             "-t",
             &threads.to_string(),
             "-n",
@@ -111,17 +113,33 @@ fn run_annotation(
 }
 
 #[test]
-fn gff_mode_translates_multiexon_nlr_and_writes_complete_output_set() {
+fn combined_mode_writes_dna_gff3_and_comparison_outputs() {
     let tmp = tempfile::TempDir::new().unwrap();
     let (genome, gff, protein_length) = write_fixture(tmp.path());
     let output = tmp.path().join("out");
-    let result = run_annotation(&genome, &gff, &output, 2, 1);
+    let result = run_combined(&genome, &gff, &output, 2, 1);
     assert!(
         result.status.success(),
-        "GFF3 annotation failed: {}",
+        "combined annotation failed: {}",
         String::from_utf8_lossy(&result.stderr)
     );
 
+    for suffix in [
+        ".nlr.txt",
+        ".nlr.gff",
+        ".nlr.bed",
+        ".motifs.bed",
+        ".loci.fasta",
+        ".nbarc.fasta",
+        ".stats.tsv",
+        ".summary.json",
+        ".summary.txt",
+    ] {
+        assert!(
+            output.join(format!("genome{suffix}")).is_file(),
+            "missing output genome{suffix}"
+        );
+    }
     for suffix in [
         ".gff.cds.fasta",
         ".gff.proteins.fasta",
@@ -138,17 +156,15 @@ fn gff_mode_translates_multiexon_nlr_and_writes_complete_output_set() {
             "missing output genome{suffix}"
         );
     }
-    for dna_only in [
-        ".nlr.txt",
-        ".nlr.gff",
-        ".nlr.bed",
-        ".motifs.bed",
-        ".loci.fasta",
-        ".nbarc.fasta",
+    for suffix in [
+        ".comparison.summary.json",
+        ".comparison.summary.txt",
+        ".comparison.loci.tsv",
+        ".comparison.pairs.tsv",
     ] {
         assert!(
-            !output.join(format!("genome{dna_only}")).exists(),
-            "GFF mode unexpectedly wrote genome{dna_only}"
+            output.join(format!("genome{suffix}")).is_file(),
+            "missing output genome{suffix}"
         );
     }
 
@@ -190,21 +206,41 @@ fn gff_mode_translates_multiexon_nlr_and_writes_complete_output_set() {
     assert!(nlr_gff.contains("Family=CNL"));
     assert!(nlr_gff.contains("HasCtermLRR=true"));
     assert!(nlr_gff.contains("Complete=true"));
+
+    let comparison: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(output.join("genome.comparison.summary.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(comparison["evaluation_rule"], "NLR-Locus-Accuracy-Rule-V2");
+    assert_eq!(comparison["reference_loci_total"], 1);
+    let shared_prediction = comparison["shared_prediction_loci"].as_u64().unwrap();
+    let prediction_total = comparison["prediction_loci_total"].as_u64().unwrap();
+    assert!(shared_prediction <= prediction_total);
+    assert_eq!(
+        comparison["prediction_only_potential"].as_u64().unwrap(),
+        prediction_total - shared_prediction
+    );
 }
 
 #[test]
-fn gff_mode_is_deterministic_across_threads_and_batches() {
+fn combined_mode_is_deterministic_across_threads_and_batches() {
     let tmp = tempfile::TempDir::new().unwrap();
     let (genome, gff, _) = write_fixture(tmp.path());
     let single = tmp.path().join("single");
     let parallel = tmp.path().join("parallel");
-    assert!(run_annotation(&genome, &gff, &single, 1, 1)
+    assert!(run_combined(&genome, &gff, &single, 1, 1).status.success());
+    assert!(run_combined(&genome, &gff, &parallel, 4, 3)
         .status
         .success());
-    assert!(run_annotation(&genome, &gff, &parallel, 4, 3)
-        .status
-        .success());
-    for suffix in [".gff.genes.tsv", ".gff.domains.tsv", ".gff.nlr.gff3"] {
+    for suffix in [
+        ".nlr.txt",
+        ".nlr.bed",
+        ".gff.genes.tsv",
+        ".gff.domains.tsv",
+        ".gff.nlr.gff3",
+        ".comparison.loci.tsv",
+        ".comparison.pairs.tsv",
+    ] {
         assert_eq!(
             std::fs::read(single.join(format!("genome{suffix}"))).unwrap(),
             std::fs::read(parallel.join(format!("genome{suffix}"))).unwrap(),
@@ -214,47 +250,51 @@ fn gff_mode_is_deterministic_across_threads_and_batches() {
 }
 
 #[test]
-fn gff_mode_rejects_dna_only_flags_and_requires_gff_for_hmm() {
+fn combined_mode_requires_plant_class_allows_dna_flags_and_requires_gff_for_hmm() {
     let tmp = tempfile::TempDir::new().unwrap();
     let (genome, gff, _) = write_fixture(tmp.path());
-    let checkpoint = tmp.path().join("ckpt");
-    let output = Command::new(env!("CARGO_BIN_EXE_fastnlr"))
+    let missing_plant = Command::new(env!("CARGO_BIN_EXE_fastnlr"))
         .args([
             "-i",
             genome.to_str().unwrap(),
             "--gff",
             gff.to_str().unwrap(),
             "-o",
-            tmp.path().join("out").to_str().unwrap(),
-            "--checkpoint",
-            checkpoint.to_str().unwrap(),
+            tmp.path().join("missing-plant").to_str().unwrap(),
         ])
         .output()
         .unwrap();
-    assert!(!output.status.success());
+    assert!(!missing_plant.status.success());
+    assert!(String::from_utf8_lossy(&missing_plant.stderr).contains("--plant-class"));
 
-    for flag in [
-        vec!["--motif-accept-p", "0.000001"],
-        vec!["--motif-prelim-p", "0.01"],
-    ] {
-        let rejected_output = tmp.path().join("pwm-rejected");
-        let mut args = vec![
+    let checkpoint = tmp.path().join("ckpt");
+    let allowed = Command::new(env!("CARGO_BIN_EXE_fastnlr"))
+        .args([
             "-i",
             genome.to_str().unwrap(),
             "--gff",
             gff.to_str().unwrap(),
             "-o",
-            rejected_output.to_str().unwrap(),
-        ];
-        args.extend(flag);
-        let output = Command::new(env!("CARGO_BIN_EXE_fastnlr"))
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("PWM"));
-    }
-    assert!(String::from_utf8_lossy(&output.stderr).contains("--checkpoint"));
+            tmp.path().join("allowed").to_str().unwrap(),
+            "--plant-class",
+            "dicot",
+            "--checkpoint",
+            checkpoint.to_str().unwrap(),
+            "--motif-accept-p",
+            "0.000001",
+            "--motif-prelim-p",
+            "0.01",
+            "--progress",
+            "off",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        allowed.status.success(),
+        "combined mode should accept DNA flags: {}",
+        String::from_utf8_lossy(&allowed.stderr)
+    );
+    assert!(checkpoint.join("manifest.json").is_file());
 
     let hmm_without_gff = Command::new(env!("CARGO_BIN_EXE_fastnlr"))
         .args([
@@ -269,6 +309,27 @@ fn gff_mode_rejects_dna_only_flags_and_requires_gff_for_hmm() {
         .unwrap();
     assert!(!hmm_without_gff.status.success());
     assert!(String::from_utf8_lossy(&hmm_without_gff.stderr).contains("--gff"));
+}
+
+#[test]
+fn malformed_gff_falls_back_to_dna_only_success() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (genome, _, _) = write_fixture(tmp.path());
+    let bad_gff = tmp.path().join("broken.gff3");
+    std::fs::write(&bad_gff, "##gff-version 3\nnot-a-valid-record\n").unwrap();
+    let output = tmp.path().join("fallback");
+    let result = run_combined(&genome, &bad_gff, &output, 1, 1);
+    assert!(
+        result.status.success(),
+        "GFF3 parse failure should fall back to DNA-only: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("DNA-only"));
+    assert!(output.join("genome.nlr.txt").is_file());
+    assert!(output.join("genome.summary.json").is_file());
+    assert!(!output.join("genome.gff.summary.json").exists());
+    assert!(!output.join("genome.comparison.summary.json").exists());
 }
 
 #[test]

@@ -34,6 +34,7 @@ const interruptedEntry = {
   estimatedTotal: 10,
   resultCount: null,
   error: null,
+  warning: null,
   draft: {
     mode: "genome",
     inputPath: "/data/genome.fa",
@@ -62,7 +63,7 @@ const interruptedEntry = {
 describe("appStore initialization", () => {
   beforeEach(() => {
     getRuntimeInfo.mockResolvedValue({
-      version: "2.0.4",
+      version: "2.1.0",
       os: "windows",
       arch: "x86_64",
       logicalCpus: 12,

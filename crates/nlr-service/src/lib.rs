@@ -1,24 +1,23 @@
 //! nlr-service — 供桌面版复用的作业执行层。
 //!
-//! 提供统一的作业生命周期：提交、查询进度、取消与结果收集。内部在独立线程中调用
-//! `nlr_cli` 的 `run_tracked` / `run_annotation_tracked`，不复制扫描与组装逻辑。
+//! 提供统一的作业生命周期：提交、查询进度、取消与结果收集。联合作业内部复用
+//! `nlr_cli::run_combined_tracked`，不复制 DNA、GFF3 或比较逻辑。
 //! Author: Jiwen Zhao (https://github.com/CropCoder)
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
 use serde::Serialize;
 
-pub use nlr_cli::{AnnotationConfig, RunConfig};
+pub use nlr_cli::{AnnotationConfig, CombinedConfig, RunConfig};
 
 /// 作业类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum JobKind {
     Genome,
-    Annotation,
+    Combined,
 }
 
 /// 作业状态。
@@ -35,9 +34,14 @@ pub enum JobStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum JobPhase {
     Pending,
-    ParsingAnnotation,
     Scanning,
     Writing,
+    GenomeScanning,
+    GenomeWriting,
+    AnnotationParsing,
+    AnnotationScanning,
+    AnnotationWriting,
+    Comparing,
     Completed,
     Failed,
     Canceled,
@@ -53,6 +57,7 @@ pub struct JobSnapshot {
     pub scanned: u64,
     pub estimated_total: u64,
     pub error: Option<String>,
+    pub warning: Option<String>,
 }
 
 /// 基因组模式作业规格。
@@ -64,12 +69,14 @@ pub struct GenomeJob {
     pub flank: u64,
 }
 
-/// GFF3 注释模式作业规格。
+/// DNA + GFF3 联合作业规格。
 #[derive(Debug, Clone)]
-pub struct AnnotationJob {
-    pub config: AnnotationConfig,
+pub struct CombinedJob {
+    pub genome: RunConfig,
+    pub annotation: AnnotationConfig,
     pub output_dir: PathBuf,
     pub prefix: String,
+    pub flank: u64,
 }
 
 struct JobState {
@@ -79,6 +86,7 @@ struct JobState {
     scanned: AtomicU64,
     estimated_total: AtomicU64,
     error: Mutex<Option<String>>,
+    warning: Mutex<Option<String>>,
     outputs: Mutex<Option<Vec<PathBuf>>>,
     cancel: AtomicBool,
 }
@@ -112,6 +120,7 @@ impl Service {
                 job.config.overlap,
             )),
             error: Mutex::new(None),
+            warning: Mutex::new(None),
             outputs: Mutex::new(None),
             cancel: AtomicBool::new(false),
         });
@@ -121,22 +130,27 @@ impl Service {
         id
     }
 
-    /// 提交 GFF3 注释作业，返回作业 id。
-    pub fn submit_annotation(&self, job: AnnotationJob) -> u64 {
+    /// 提交 DNA + GFF3 联合作业，返回作业 id。
+    pub fn submit_combined(&self, job: CombinedJob) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst) + 1;
         let state = Arc::new(JobState {
-            kind: JobKind::Annotation,
+            kind: JobKind::Combined,
             status: Mutex::new(JobStatus::Pending),
             phase: Mutex::new(JobPhase::Pending),
             scanned: AtomicU64::new(0),
-            estimated_total: AtomicU64::new(0),
+            estimated_total: AtomicU64::new(estimate_total_fragments(
+                &job.genome.input_fasta,
+                job.genome.fragment_length,
+                job.genome.overlap,
+            )),
             error: Mutex::new(None),
+            warning: Mutex::new(None),
             outputs: Mutex::new(None),
             cancel: AtomicBool::new(false),
         });
         self.jobs.lock().unwrap().insert(id, state.clone());
         let service = self.clone();
-        std::thread::spawn(move || service.run_annotation_job(id, state, job));
+        std::thread::spawn(move || service.run_combined_job(id, state, job));
         id
     }
 
@@ -161,6 +175,7 @@ impl Service {
         let status = *state.status.lock().unwrap();
         let phase = *state.phase.lock().unwrap();
         let error = state.error.lock().unwrap().clone();
+        let warning = state.warning.lock().unwrap().clone();
         Some(JobSnapshot {
             id,
             kind: state.kind,
@@ -169,6 +184,7 @@ impl Service {
             scanned: state.scanned.load(Ordering::SeqCst),
             estimated_total: state.estimated_total.load(Ordering::SeqCst),
             error,
+            warning,
         })
     }
 
@@ -201,12 +217,12 @@ impl Service {
         let _ = id;
     }
 
-    fn run_annotation_job(&self, id: u64, state: Arc<JobState>, job: AnnotationJob) {
+    fn run_combined_job(&self, id: u64, state: Arc<JobState>, job: CombinedJob) {
         *state.status.lock().unwrap() = JobStatus::Running;
-        *state.phase.lock().unwrap() = JobPhase::ParsingAnnotation;
+        *state.phase.lock().unwrap() = JobPhase::GenomeScanning;
         let state_for_progress = state.clone();
         let state_for_phase = state.clone();
-        let outcome = execute_annotation(
+        let outcome = execute_combined(
             &job,
             move |processed, total| {
                 state_for_progress
@@ -219,7 +235,20 @@ impl Service {
                 }
                 state_for_progress.cancel.load(Ordering::SeqCst)
             },
-            move |phase| *state_for_phase.phase.lock().unwrap() = phase,
+            move |phase| {
+                *state_for_phase.phase.lock().unwrap() = phase;
+                if matches!(
+                    phase,
+                    JobPhase::GenomeWriting
+                        | JobPhase::AnnotationParsing
+                        | JobPhase::AnnotationScanning
+                        | JobPhase::AnnotationWriting
+                        | JobPhase::Comparing
+                ) {
+                    state_for_phase.scanned.store(0, Ordering::SeqCst);
+                    state_for_phase.estimated_total.store(0, Ordering::SeqCst);
+                }
+            },
         );
         finalize(state, outcome);
         let _ = id;
@@ -235,19 +264,24 @@ impl Default for Service {
 /// 同步执行基因组作业（阻塞调用用）；返回输出文件路径。
 pub fn run_genome_blocking(job: &GenomeJob) -> Result<Vec<PathBuf>, String> {
     match execute_genome(job, |_, _| false, |_| {}) {
-        Ok(paths) => Ok(paths),
+        Ok(outcome) => Ok(outcome.outputs),
         Err(ExecutionError::Canceled) => Err("job canceled".to_string()),
         Err(ExecutionError::Failed(message)) => Err(message),
     }
 }
 
-/// 同步执行 GFF3 注释作业（阻塞调用用）；返回输出文件路径。
-pub fn run_annotation_blocking(job: &AnnotationJob) -> Result<Vec<PathBuf>, String> {
-    match execute_annotation(job, |_, _| false, |_| {}) {
-        Ok(paths) => Ok(paths),
+/// 同步执行联合作业（阻塞调用用）；返回输出文件路径和可选回退警告。
+pub fn run_combined_blocking(job: &CombinedJob) -> Result<(Vec<PathBuf>, Option<String>), String> {
+    match execute_combined(job, |_, _| false, |_| {}) {
+        Ok(outcome) => Ok((outcome.outputs, outcome.warning)),
         Err(ExecutionError::Canceled) => Err("job canceled".to_string()),
         Err(ExecutionError::Failed(message)) => Err(message),
     }
+}
+
+struct ExecutionOutcome {
+    outputs: Vec<PathBuf>,
+    warning: Option<String>,
 }
 
 enum ExecutionError {
@@ -259,7 +293,7 @@ fn execute_genome(
     job: &GenomeJob,
     mut progress: impl FnMut(u64, u64) -> bool,
     mut phase: impl FnMut(JobPhase),
-) -> Result<Vec<PathBuf>, ExecutionError> {
+) -> Result<ExecutionOutcome, ExecutionError> {
     let mut canceled = false;
     let mut result = nlr_cli::run_tracked(&job.config, |p| {
         if progress(p.scanned_fragments, p.estimated_total) {
@@ -277,7 +311,7 @@ fn execute_genome(
     }
 
     phase(JobPhase::Writing);
-    nlr_cli::write_genome_outputs(
+    let outputs = nlr_cli::write_genome_outputs(
         &job.config.input_fasta,
         &job.output_dir,
         &job.prefix,
@@ -285,41 +319,62 @@ fn execute_genome(
         &mut result,
         job.config.locus_filter.as_ref(),
     )
-    .map_err(|e| ExecutionError::Failed(e.to_string()))
+    .map_err(|e| ExecutionError::Failed(e.to_string()))?;
+    Ok(ExecutionOutcome {
+        outputs,
+        warning: None,
+    })
 }
 
-fn execute_annotation(
-    job: &AnnotationJob,
+fn execute_combined(
+    job: &CombinedJob,
     mut progress: impl FnMut(u64, u64) -> bool,
     mut phase: impl FnMut(JobPhase),
-) -> Result<Vec<PathBuf>, ExecutionError> {
-    let started = Instant::now();
-    let mut canceled = false;
-    let result = nlr_cli::run_annotation_tracked(&job.config, |p| {
-        phase(JobPhase::Scanning);
-        if progress(p.scanned_fragments, p.estimated_total) {
-            canceled = true;
+) -> Result<ExecutionOutcome, ExecutionError> {
+    let config = CombinedConfig {
+        genome: job.genome.clone(),
+        annotation: job.annotation.clone(),
+        output_dir: job.output_dir.clone(),
+        prefix: job.prefix.clone(),
+        flank: job.flank,
+    };
+    let outcome = nlr_cli::run_combined_tracked(&config, |event| {
+        phase(match event.phase {
+            nlr_cli::CombinedPhase::GenomeScanning => JobPhase::GenomeScanning,
+            nlr_cli::CombinedPhase::GenomeWriting => JobPhase::GenomeWriting,
+            nlr_cli::CombinedPhase::AnnotationParsing => JobPhase::AnnotationParsing,
+            nlr_cli::CombinedPhase::AnnotationScanning => JobPhase::AnnotationScanning,
+            nlr_cli::CombinedPhase::AnnotationWriting => JobPhase::AnnotationWriting,
+            nlr_cli::CombinedPhase::Comparing => JobPhase::Comparing,
+            nlr_cli::CombinedPhase::Completed => JobPhase::Completed,
+        });
+        if progress(event.current, event.total) {
             nlr_cli::RunControl::Break
         } else {
             nlr_cli::RunControl::Continue
         }
     })
-    .map_err(|e| ExecutionError::Failed(e.to_string()))?;
-
-    if canceled {
-        return Err(ExecutionError::Canceled);
-    }
-
-    let meta = nlr_cli::annotation_meta(&job.config, started.elapsed(), result.model_labels.len());
-    phase(JobPhase::Writing);
-    nlr_cli::write_annotation_outputs(&job.output_dir, &job.prefix, &result, &meta)
-        .map_err(|e| ExecutionError::Failed(e.to_string()))
+    .map_err(|error| {
+        if error.is_canceled() {
+            ExecutionError::Canceled
+        } else {
+            ExecutionError::Failed(error.to_string())
+        }
+    })?;
+    let warning = outcome.gff_failure.as_ref().map(|failure| {
+        format!("GFF3 stage failed; DNA-only results retained and comparison skipped: {failure}")
+    });
+    Ok(ExecutionOutcome {
+        outputs: outcome.written_outputs(),
+        warning,
+    })
 }
 
-fn finalize(state: Arc<JobState>, outcome: Result<Vec<PathBuf>, ExecutionError>) {
+fn finalize(state: Arc<JobState>, outcome: Result<ExecutionOutcome, ExecutionError>) {
     match outcome {
-        Ok(paths) => {
-            *state.outputs.lock().unwrap() = Some(paths);
+        Ok(outcome) => {
+            *state.outputs.lock().unwrap() = Some(outcome.outputs);
+            *state.warning.lock().unwrap() = outcome.warning;
             *state.status.lock().unwrap() = JobStatus::Completed;
             *state.phase.lock().unwrap() = JobPhase::Completed;
         }
@@ -377,6 +432,7 @@ mod tests {
             scanned: AtomicU64::new(10),
             estimated_total: AtomicU64::new(20),
             error: Mutex::new(None),
+            warning: Mutex::new(None),
             outputs: Mutex::new(None),
             cancel: AtomicBool::new(true),
         });
@@ -411,5 +467,35 @@ mod tests {
         assert!(matches!(outcome, Err(ExecutionError::Canceled)));
         assert!(!checkpoint.join("manifest.json").exists());
         assert!(!checkpoint.join("motifs.tsv").exists());
+    }
+
+    #[test]
+    fn combined_job_returns_dna_fallback_warning_without_comparison() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let input = tmp.path().join("input.fa");
+        std::fs::write(&input, ">chr1\nATGATGATG\n").unwrap();
+        let gff = tmp.path().join("broken.gff3");
+        std::fs::write(&gff, "##gff-version 3\nnot-valid\n").unwrap();
+        let output = tmp.path().join("output");
+        let mut genome = nlr_cli::RunConfig::new(input.clone(), None, None);
+        genome.threads = 1;
+        genome.seqs_per_thread = 1;
+        let mut annotation = nlr_cli::AnnotationConfig::new(input, gff);
+        annotation.threads = 1;
+        annotation.batch = 1;
+        let job = CombinedJob {
+            genome,
+            annotation,
+            output_dir: output.clone(),
+            prefix: "input".to_string(),
+            flank: 2000,
+        };
+
+        let (outputs, warning) = run_combined_blocking(&job).unwrap();
+        assert!(warning
+            .as_deref()
+            .is_some_and(|value| value.contains("DNA-only")));
+        assert!(outputs.iter().any(|path| path.ends_with("input.nlr.txt")));
+        assert!(!output.join("input.comparison.summary.json").exists());
     }
 }
