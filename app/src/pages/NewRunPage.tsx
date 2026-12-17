@@ -517,7 +517,7 @@ export function NewRunPage() {
                 ) : null}
               </div>
               <small>
-                When supplied, FastNLR still runs the DNA genome stage first, then GFF3-guided protein classification and Rule V2 comparison.
+                When supplied, FastNLR still runs the DNA genome stage first, then GFF3-guided protein classification and Comparison： output.
               </small>
             </div>
 
@@ -771,7 +771,7 @@ export function NewRunPage() {
               <small>
                 {mode === "genome"
                   ? "Outputs include loci FASTA, GFF, BED, statistics, and summary JSON."
-                  : "Outputs include DNA results, GFF3 protein results, and Rule V2 shared/unique lists."}
+                  : "Outputs include DNA results, GFF3 protein results, and Comparison： shared/unique lists."}
               </small>
             </span>
           </div>

@@ -5,7 +5,7 @@ The backend calls `nlr-service` directly and does not start a local HTTP server.
 
 When a GFF3 path is supplied, the desktop app runs the DNA genome stage first, then
 uses the 23 embedded Pfam HMMs for GFF3-guided protein classification, and finally
-writes Rule V2 comparison summaries and locus/pair tables. LRR is accepted as
+writes Comparison： summaries and locus/pair tables. LRR is accepted as
 C-terminal evidence only when it occurs after NB-ARC.
 
 Canceling a running genome job stops after the current scan batch, skips result

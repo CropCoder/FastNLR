@@ -623,7 +623,7 @@ pub fn write_comparison_outputs(
 fn render_summary_text(summary: &ComparisonSummary) -> String {
     let c = &summary.overall;
     let mut text = String::new();
-    writeln!(text, "# FastNLR DNA versus GFF3 comparison").unwrap();
+    writeln!(text, "# Comparison：").unwrap();
     writeln!(text, "# comparison rule\t{}", summary.evaluation_rule).unwrap();
     writeln!(text, "# primary overlap\t{}", summary.primary_overlap).unwrap();
     writeln!(text, "# matching unit\t{}", summary.matching_unit).unwrap();
@@ -991,6 +991,9 @@ mod tests {
         let tmp = tempfile::TempDir::new().unwrap();
         let paths = write_comparison_outputs(tmp.path(), "genome", &output).unwrap();
         assert_eq!(paths.len(), 4);
+        let summary_text =
+            std::fs::read_to_string(tmp.path().join("genome.comparison.summary.txt")).unwrap();
+        assert!(summary_text.starts_with("# Comparison：\n"));
         let summary =
             std::fs::read_to_string(tmp.path().join("genome.comparison.summary.json")).unwrap();
         let value: serde_json::Value = serde_json::from_str(&summary).unwrap();

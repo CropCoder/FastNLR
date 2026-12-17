@@ -93,11 +93,11 @@ fn print_no_args_help() {
                   assembles complete and partial NLR loci, and writes multi-format outputs.\n\
                   With --gff, FastNLR first completes the DNA genome-mode run, then translates\n\
                   the longest CDS transcript per annotated gene, classifies proteins with ordered\n\
-                  HMM evidence, and writes a Rule V2 comparison of both result sets.",
+                  HMM evidence, and writes the Comparison： output for both result sets.",
     after_long_help = "Examples:\n  \
         # Full default run (writes the complete output set)\n  \
         fastnlr -i genome.fasta -o results --plant-class dicot\n\n  \
-  # DNA + GFF3 joint run and Rule V2 comparison\n  \
+  # DNA + GFF3 joint run and Comparison：\n  \
   fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot\n\n  \
         # Multithreading\n  \
         fastnlr -i genome.fasta -o results --plant-class dicot -t 8\n\n  \

@@ -25,8 +25,8 @@ checkpoint resume, and coordinate-consistent multi-format outputs.
 
 NLR genes encode a major class of plant intracellular immune receptors and are a key target of
 disease-resistance breeding. FastNLR identifies complete and partial NLR loci directly from an
-assembled genome. An optional GFF3 annotation adds gene-protein HMM classification and a Rule V2
-comparison of the DNA and GFF3 result sets. It is distributed through
+assembled genome. An optional GFF3 annotation adds gene-protein HMM classification and a
+Comparison： output for the DNA and GFF3 result sets. It is distributed through
 [bioconda](https://anaconda.org/bioconda/fastnlr) as well as prebuilt release binaries and source.
 
 ## Install
@@ -139,7 +139,7 @@ warning and does not write partial GFF3 or comparison files.
   available for broader exploratory scans.
 - **GFF3-guided comparison mode** — with `--gff`, FastNLR first completes and writes the DNA
   genome-mode result, then selects the longest CDS transcript per annotated gene, translates
-  proteins, classifies them with 23 bundled Pfam HMMs, and writes Rule V2 comparison counts,
+  proteins, classifies them with 23 bundled Pfam HMMs, and writes Comparison： counts,
   rates, unique-locus lists and overlap pairs. The 18 LRR models are scanned only for NB-ARC/TIR
   candidates, and LRR must lie after NB-ARC to count as C-terminal evidence. Result2 is an
   annotation-derived internal reference, not an independent experimental gold standard.

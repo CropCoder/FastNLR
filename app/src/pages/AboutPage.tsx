@@ -32,8 +32,8 @@ export function AboutPage() {
           <span className="eyebrow">Desktop application</span>
           <h2>FastNLR v{runtime?.version}</h2>
           <p>
-            Six-frame genome scanning, GFF3-guided HMM classification, Rule V2
-            comparison, and publication-ready output formats in one local application.
+            Six-frame genome scanning, GFF3-guided HMM classification, Comparison：
+            output, and publication-ready output formats in one local application.
           </p>
         </div>
       </section>

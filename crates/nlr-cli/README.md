@@ -30,7 +30,7 @@ fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot
 `-i` and `-o` are required; the built-in motif profiles are used unless `-x` / `-y` are given.
 `--plant-class monocot|dicot` is required because the DNA genome stage always runs. With
 `--gff`, FastNLR completes DNA first, then translates the longest CDS transcript per gene,
-classifies proteins with HMM evidence, and writes a Rule V2 comparison.
+classifies proteins with HMM evidence, and writes the Comparison： output.
 Direct protein FASTA input is not supported.
 
 Custom HMMs with a known built-in accession can override that model. New accessions are
@@ -74,7 +74,7 @@ interface for assigning them to NB-ARC/TIR/CC/LRR classifications.
   `complete` means NB-ARC + C-terminal LRR;
   `family` distinguishes TNL / RNL / CNL / NB-only / TIR-only (RPW8 CC is RNL, non-RPW8 CC is
   CNL); a protein is an NLR candidate when it has NB-ARC or a passed TIR domain.
-- **Rule V2 comparison** — Result1 is the final DNA locus set and Result2 is the final GFF3
+- **Comparison：** — Result1 is the final DNA locus set and Result2 is the final GFF3
   `is_nlr` gene set. Primary matching uses the same `seqid` and at least 1 bp overlap with
   unique multi-to-many counting; reciprocal 50% coverage is reported separately, as is family
   agreement. Result2 is an annotation-derived internal reference, not an independent gold standard.
@@ -114,7 +114,7 @@ Outputs: `<prefix>.gff.cds.fasta`, `.gff.proteins.fasta`, `.gff.domains.tsv`,
    only at checkpoint write time.
 
 The combined pipeline in `combined.rs` composes these stages as:
-DNA scan → DNA output → GFF3 parse/scan → GFF3 output → Rule V2 comparison → comparison output.
+DNA scan → DNA output → GFF3 parse/scan → GFF3 output → Comparison： → comparison output.
 
 `SIGINT` sets an atomic flag; the scan stops after the current chunk and the completed results
 are still written out. A `RunControl::Break` callback used by the desktop service instead skips
