@@ -75,6 +75,11 @@ const textVersions = {
     /<span class="ver">v([0-9]+\.[0-9]+\.[0-9]+)<\/span>/,
     "current homepage version",
   ),
+  "docs/doc.html": matchedVersion(
+    "docs/doc.html",
+    /<span class="ver">v([0-9]+\.[0-9]+\.[0-9]+)<\/span>/,
+    "current documentation version",
+  ),
   "skills/fastnlr/scripts/install_fastnlr.sh": matchedVersion(
     "skills/fastnlr/scripts/install_fastnlr.sh",
     /version="\$\{1:-v([0-9]+\.[0-9]+\.[0-9]+)\}"/,

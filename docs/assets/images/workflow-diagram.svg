@@ -1,0 +1,297 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-labelledby="title desc">
+  <title id="title">FastNLR workflow</title>
+  <desc id="desc">DNA genome mode scans six reading frames for amino-acid motifs, filters and maps hits, assembles NLR loci and refines architectures. An optional GFF3 branch translates annotated proteins, scans HMM and LRR motifs, and classifies NLR architectures.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" fill="#607078"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #263238; }
+      .head { font-size: 16px; font-weight: 700; }
+      .sub { font-size: 13px; font-weight: 700; }
+      .label { font-size: 12.5px; }
+      .small { font-size: 11.5px; fill: #607078; }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 11.5px; }
+      .axis { stroke: #607078; stroke-width: 1.5; fill: none; }
+      .rule { stroke: #e0e6e7; stroke-width: 1; }
+      .track { fill: #e3eaec; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="500" fill="#ffffff"/>
+
+  <!-- Genome FASTA -->
+  <text x="24" y="32" class="head">Genome FASTA</text>
+  <text x="24" y="56" class="small">Chr1</text>
+  <rect x="68" y="45" width="100" height="11" rx="2" class="track"/>
+  <rect x="90" y="45" width="25" height="11" rx="2" fill="#7ca6c2"/>
+  <rect x="131" y="45" width="19" height="11" rx="2" fill="#4f7fa2"/>
+  <text x="24" y="82" class="small">Chr2</text>
+  <rect x="68" y="71" width="100" height="11" rx="2" class="track"/>
+  <rect x="113" y="71" width="27" height="11" rx="2" fill="#7ca6c2"/>
+  <rect x="151" y="71" width="12" height="11" rx="2" fill="#4f7fa2"/>
+  <text x="24" y="108" class="small">...</text>
+  <text x="24" y="134" class="small">Contig</text>
+  <rect x="68" y="123" width="100" height="11" rx="2" class="track"/>
+  <rect x="84" y="123" width="31" height="11" rx="2" fill="#4f7fa2"/>
+  <rect x="128" y="123" width="20" height="11" rx="2" fill="#7ca6c2"/>
+  <text x="24" y="162" class="small">FASTA / gzip</text>
+
+  <line x1="180" y1="94" x2="209" y2="94" class="axis" marker-end="url(#arrow)"/>
+
+  <!-- Fragment and translate -->
+  <text x="222" y="30" class="head">Fragment &amp; translate</text>
+  <text x="222" y="49" class="sub">Overlapping windows</text>
+  <g>
+    <text x="222" y="74" class="mono">+1</text>
+    <line x1="252" y1="70" x2="397" y2="70" stroke="#d9e2e5" stroke-width="6" stroke-linecap="round"/>
+    <rect x="260" y="64" width="52" height="9" rx="2" fill="#c8e2f3"/>
+    <rect x="292" y="64" width="52" height="9" rx="2" fill="#a9d3ec" opacity=".8"/>
+    <rect x="340" y="64" width="22" height="9" rx="2" fill="#63b8a8"/>
+
+    <text x="222" y="93" class="mono">+2</text>
+    <line x1="252" y1="89" x2="397" y2="89" stroke="#d9e2e5" stroke-width="6" stroke-linecap="round"/>
+    <rect x="274" y="83" width="52" height="9" rx="2" fill="#c8e2f3"/>
+    <rect x="310" y="83" width="48" height="9" rx="2" fill="#a9d3ec" opacity=".8"/>
+    <rect x="357" y="83" width="18" height="9" rx="2" fill="#f4a49b"/>
+
+    <text x="222" y="112" class="mono">+3</text>
+    <line x1="252" y1="108" x2="397" y2="108" stroke="#d9e2e5" stroke-width="6" stroke-linecap="round"/>
+    <rect x="286" y="102" width="48" height="9" rx="2" fill="#c8e2f3"/>
+    <rect x="324" y="102" width="47" height="9" rx="2" fill="#a9d3ec" opacity=".8"/>
+    <rect x="356" y="102" width="21" height="9" rx="2" fill="#e6c65a"/>
+
+    <text x="222" y="131" class="mono">-1</text>
+    <line x1="252" y1="127" x2="397" y2="127" stroke="#eee4df" stroke-width="6" stroke-linecap="round"/>
+    <rect x="260" y="121" width="48" height="9" rx="2" fill="#f7ddd7"/>
+    <rect x="300" y="121" width="46" height="9" rx="2" fill="#efc1b8" opacity=".85"/>
+    <rect x="344" y="121" width="20" height="9" rx="2" fill="#ff7a70"/>
+
+    <text x="222" y="150" class="mono">-2</text>
+    <line x1="252" y1="146" x2="397" y2="146" stroke="#eee4df" stroke-width="6" stroke-linecap="round"/>
+    <rect x="276" y="140" width="50" height="9" rx="2" fill="#f7ddd7"/>
+    <rect x="318" y="140" width="45" height="9" rx="2" fill="#efc1b8" opacity=".85"/>
+    <rect x="351" y="140" width="20" height="9" rx="2" fill="#9c88ff"/>
+
+    <text x="222" y="169" class="mono">-3</text>
+    <line x1="252" y1="165" x2="397" y2="165" stroke="#eee4df" stroke-width="6" stroke-linecap="round"/>
+    <rect x="291" y="159" width="46" height="9" rx="2" fill="#f7ddd7"/>
+    <rect x="329" y="159" width="43" height="9" rx="2" fill="#efc1b8" opacity=".85"/>
+    <rect x="359" y="159" width="18" height="9" rx="2" fill="#5cc5b2"/>
+  </g>
+
+  <line x1="414" y1="100" x2="434" y2="100" class="axis" marker-end="url(#arrow)"/>
+
+  <!-- Motif scan -->
+  <text x="448" y="30" class="head">Motif scan</text>
+  <text x="448" y="49" class="sub">PWM + CDF</text>
+  <g class="mono">
+    <text x="435" y="73">A</text><text x="435" y="90">L</text><text x="435" y="107">V</text><text x="435" y="124">G</text>
+  </g>
+  <g>
+    <rect x="452" y="61" width="15" height="13" rx="1.5" fill="#4f7fa2"/>
+    <rect x="469" y="61" width="15" height="13" rx="1.5" fill="#8db9d5"/>
+    <rect x="486" y="61" width="15" height="13" rx="1.5" fill="#ff7a70"/>
+    <rect x="503" y="61" width="15" height="13" rx="1.5" fill="#e6c65a"/>
+    <rect x="520" y="61" width="15" height="13" rx="1.5" fill="#5cc5b2"/>
+
+    <rect x="452" y="77" width="15" height="13" rx="1.5" fill="#9c88ff"/>
+    <rect x="469" y="77" width="15" height="13" rx="1.5" fill="#5cc5b2"/>
+    <rect x="486" y="77" width="15" height="13" rx="1.5" fill="#e6c65a"/>
+    <rect x="503" y="77" width="15" height="13" rx="1.5" fill="#ff7a70"/>
+    <rect x="520" y="77" width="15" height="13" rx="1.5" fill="#4f7fa2"/>
+
+    <rect x="452" y="93" width="15" height="13" rx="1.5" fill="#e6c65a"/>
+    <rect x="469" y="93" width="15" height="13" rx="1.5" fill="#ff7a70"/>
+    <rect x="486" y="93" width="15" height="13" rx="1.5" fill="#5cc5b2"/>
+    <rect x="503" y="93" width="15" height="13" rx="1.5" fill="#4f7fa2"/>
+    <rect x="520" y="93" width="15" height="13" rx="1.5" fill="#8db9d5"/>
+
+    <rect x="452" y="109" width="15" height="13" rx="1.5" fill="#5cc5b2"/>
+    <rect x="469" y="109" width="15" height="13" rx="1.5" fill="#4f7fa2"/>
+    <rect x="486" y="109" width="15" height="13" rx="1.5" fill="#9c88ff"/>
+    <rect x="503" y="109" width="15" height="13" rx="1.5" fill="#ff7a70"/>
+    <rect x="520" y="109" width="15" height="13" rx="1.5" fill="#e6c65a"/>
+  </g>
+  <!-- Database cylinder -->
+  <g transform="translate(570 57)">
+    <rect x="0" y="7" width="28" height="34" rx="6" fill="#59636a"/>
+    <ellipse cx="14" cy="7" rx="14" ry="6" fill="#7b878e"/>
+    <path d="M0 18c4 5 24 5 28 0M0 29c4 5 24 5 28 0" fill="none" stroke="#dce3e6" stroke-width="2"/>
+  </g>
+  <text x="448" y="150" class="sub">SIMD scoring</text>
+  <g>
+    <line x1="448" y1="171" x2="624" y2="171" stroke="#d9e2e5" stroke-width="5" stroke-linecap="round"/>
+    <rect x="470" y="166" width="29" height="10" rx="2" fill="#4f7fa2"/>
+    <rect x="520" y="166" width="25" height="10" rx="2" fill="#5cc5b2"/>
+    <rect x="572" y="166" width="22" height="10" rx="2" fill="#ff7a70"/>
+
+    <line x1="448" y1="192" x2="624" y2="192" stroke="#d9e2e5" stroke-width="5" stroke-linecap="round"/>
+    <rect x="494" y="187" width="32" height="10" rx="2" fill="#9c88ff"/>
+    <rect x="548" y="187" width="24" height="10" rx="2" fill="#e6c65a"/>
+    <rect x="592" y="187" width="19" height="10" rx="2" fill="#4f7fa2"/>
+  </g>
+  <line x1="646" y1="101" x2="666" y2="101" class="axis" marker-end="url(#arrow)"/>
+
+  <!-- Filter and map -->
+  <text x="680" y="30" class="head">Filter &amp; map</text>
+  <text x="680" y="52" class="sub">Signature filter</text>
+  <g>
+    <rect x="680" y="66" width="34" height="16" rx="3" fill="#4f7fa2"/>
+    <rect x="718" y="66" width="28" height="16" rx="3" fill="#5cc5b2"/>
+    <rect x="750" y="66" width="34" height="16" rx="3" fill="#ff7a70"/>
+    <rect x="788" y="66" width="27" height="16" rx="3" fill="#9c88ff"/>
+    <line x1="680" y1="92" x2="826" y2="92" class="rule"/>
+  </g>
+  <text x="680" y="148" class="sub">Genome coordinates</text>
+  <g>
+    <rect x="680" y="166" width="148" height="9" rx="3" class="track"/>
+    <rect x="704" y="166" width="28" height="9" rx="2" fill="#4f7fa2"/>
+    <rect x="754" y="166" width="24" height="9" rx="2" fill="#5cc5b2"/>
+    <rect x="800" y="166" width="19" height="9" rx="2" fill="#ff7a70"/>
+
+    <rect x="680" y="190" width="148" height="9" rx="3" class="track"/>
+    <rect x="695" y="190" width="23" height="9" rx="2" fill="#9c88ff"/>
+    <rect x="741" y="190" width="31" height="9" rx="2" fill="#4f7fa2"/>
+    <rect x="792" y="190" width="24" height="9" rx="2" fill="#5cc5b2"/>
+  </g>
+  <line x1="842" y1="100" x2="866" y2="100" class="axis" marker-end="url(#arrow)"/>
+
+  <!-- Locus assembly -->
+  <text x="882" y="30" class="head">Locus assembly</text>
+  <text x="928" y="53" class="label">Find seeds</text>
+  <g>
+    <rect x="888" y="65" width="30" height="12" rx="3" fill="#4f7fa2"/>
+    <rect x="932" y="65" width="28" height="12" rx="3" fill="#5cc5b2"/>
+    <rect x="976" y="65" width="33" height="12" rx="3" fill="#ff7a70"/>
+    <line x1="944" y1="83" x2="944" y2="102" class="axis" marker-end="url(#arrow)"/>
+  </g>
+  <text x="928" y="120" class="label">Merge seeds</text>
+  <g>
+    <rect x="886" y="132" width="38" height="14" rx="3" fill="#4f7fa2"/>
+    <rect x="922" y="132" width="29" height="14" rx="3" fill="#5cc5b2"/>
+    <rect x="949" y="132" width="45" height="14" rx="3" fill="#ff7a70"/>
+    <line x1="944" y1="151" x2="944" y2="168" class="axis" marker-end="url(#arrow)"/>
+  </g>
+  <text x="928" y="186" class="label">Elongate</text>
+  <rect x="880" y="196" width="128" height="16" rx="4" class="track"/>
+  <rect x="885" y="196" width="39" height="16" rx="3" fill="#4f7fa2"/>
+  <rect x="923" y="196" width="32" height="16" rx="3" fill="#5cc5b2"/>
+  <rect x="954" y="196" width="48" height="16" rx="3" fill="#ff7a70"/>
+  <text x="944" y="228" text-anchor="middle" class="small">Exact + flexible seeding</text>
+  <line x1="1046" y1="100" x2="1068" y2="100" class="axis" marker-end="url(#arrow)"/>
+
+  <!-- Domain refinement -->
+  <text x="1084" y="30" class="head">Domain refinement</text>
+  <text x="1138" y="53" text-anchor="middle" class="label">Bundled HMMER</text>
+  <g>
+    <line x1="1088" y1="72" x2="1236" y2="72" class="rule"/>
+    <rect x="1104" y="64" width="62" height="14" rx="3" fill="#7ca6c2"/>
+    <line x1="1088" y1="93" x2="1236" y2="93" class="rule"/>
+    <rect x="1116" y="85" width="42" height="14" rx="3" fill="#e1dcff"/>
+    <line x1="1088" y1="114" x2="1236" y2="114" class="rule"/>
+    <rect x="1098" y="106" width="54" height="14" rx="3" fill="#f4b5b0"/>
+    <line x1="1162" y1="122" x2="1162" y2="146" class="axis" marker-end="url(#arrow)"/>
+  </g>
+  <text x="1138" y="164" text-anchor="middle" class="label">Architecture calls</text>
+  <g>
+    <rect x="1090" y="176" width="42" height="16" rx="8" fill="#7ca6c2"/>
+    <text x="1111" y="188" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">NB-ARC</text>
+    <rect x="1136" y="176" width="24" height="16" rx="4" fill="#5cc5b2"/>
+    <rect x="1168" y="176" width="13" height="16" rx="3" fill="#9c88ff"/>
+    <rect x="1184" y="176" width="13" height="16" rx="3" fill="#b5a6ff"/>
+    <rect x="1200" y="176" width="13" height="16" rx="3" fill="#9c88ff"/>
+    <rect x="1216" y="176" width="13" height="16" rx="3" fill="#b5a6ff"/>
+    <rect x="1232" y="176" width="13" height="16" rx="3" fill="#9c88ff"/>
+  </g>
+
+  <!-- Optional GFF3 branch -->
+  <path d="M100 166V306" class="axis" marker-end="url(#arrow)"/>
+  <text x="114" y="240" class="small">(optional) GFF3</text>
+  <line x1="24" y1="286" x2="1256" y2="286" class="rule"/>
+
+  <!-- Protein FASTA -->
+  <text x="24" y="318" class="head">Protein FASTA</text>
+  <g>
+    <text x="24" y="351" class="small">seq1</text>
+    <rect x="68" y="340" width="102" height="11" rx="2" class="track"/>
+    <rect x="92" y="340" width="29" height="11" rx="2" fill="#7ca6c2"/>
+    <rect x="128" y="340" width="21" height="11" rx="2" fill="#5cc5b2"/>
+
+    <text x="24" y="376" class="small">seq2</text>
+    <rect x="68" y="365" width="102" height="11" rx="2" class="track"/>
+    <rect x="106" y="365" width="33" height="11" rx="2" fill="#9c88ff"/>
+
+    <text x="24" y="401" class="small">seq...</text>
+    <rect x="68" y="390" width="102" height="11" rx="2" class="track"/>
+    <rect x="84" y="390" width="25" height="11" rx="2" fill="#7ca6c2"/>
+    <rect x="143" y="390" width="17" height="11" rx="2" fill="#ff7a70"/>
+  </g>
+  <line x1="180" y1="372" x2="216" y2="372" class="axis" marker-end="url(#arrow)"/>
+
+  <!-- Domain scan -->
+  <text x="230" y="318" class="head">Domain scan</text>
+  <text x="230" y="345" class="sub">HMMER profiles</text>
+  <g>
+    <rect x="230" y="354" width="120" height="15" rx="4" fill="#d9eaf5"/>
+    <rect x="354" y="354" width="44" height="15" rx="4" fill="#f7d5d1"/>
+    <rect x="402" y="354" width="34" height="15" rx="4" fill="#e0dcff"/>
+    <rect x="440" y="354" width="34" height="15" rx="4" fill="#d0efe8"/>
+    <rect x="478" y="354" width="38" height="15" rx="4" fill="#fff1bd"/>
+    <text x="290" y="383" text-anchor="middle" class="small">NB-ARC</text>
+    <text x="376" y="383" text-anchor="middle" class="small">TIR</text>
+    <text x="419" y="383" text-anchor="middle" class="small">Rx_N</text>
+    <text x="457" y="383" text-anchor="middle" class="small">RPW8</text>
+    <text x="497" y="383" text-anchor="middle" class="small">R1-type</text>
+  </g>
+  <text x="230" y="418" class="sub">PWM LRR motifs</text>
+  <g>
+    <rect x="258" y="428" width="21" height="15" rx="3" fill="#ffe48f"/>
+    <rect x="285" y="428" width="21" height="15" rx="3" fill="#ffe48f"/>
+    <rect x="312" y="428" width="21" height="15" rx="3" fill="#ffe48f"/>
+    <rect x="339" y="428" width="21" height="15" rx="3" fill="#ffe48f"/>
+    <rect x="366" y="428" width="21" height="15" rx="3" fill="#ffe48f"/>
+    <rect x="393" y="428" width="21" height="15" rx="3" fill="#ffe48f"/>
+  </g>
+  <line x1="520" y1="372" x2="646" y2="372" class="axis" marker-end="url(#arrow)"/>
+
+  <!-- Architecture classification -->
+  <text x="670" y="318" class="head">Architecture classification</text>
+  <g>
+    <text x="670" y="361" class="sub">CNL</text>
+    <rect x="718" y="348" width="42" height="15" rx="8" fill="#7ca6c2"/>
+    <rect x="766" y="348" width="38" height="15" rx="4" fill="#5cc5b2"/>
+    <rect x="812" y="348" width="15" height="15" rx="3" fill="#9c88ff"/>
+    <rect x="830" y="348" width="15" height="15" rx="3" fill="#b5a6ff"/>
+    <rect x="848" y="348" width="15" height="15" rx="3" fill="#9c88ff"/>
+    <rect x="866" y="348" width="15" height="15" rx="3" fill="#b5a6ff"/>
+
+    <text x="670" y="393" class="sub">TNL</text>
+    <rect x="718" y="380" width="30" height="15" rx="7" fill="#f4a49b"/>
+    <rect x="754" y="380" width="38" height="15" rx="4" fill="#5cc5b2"/>
+    <rect x="800" y="380" width="15" height="15" rx="3" fill="#9c88ff"/>
+    <rect x="818" y="380" width="15" height="15" rx="3" fill="#b5a6ff"/>
+    <rect x="836" y="380" width="15" height="15" rx="3" fill="#9c88ff"/>
+    <rect x="854" y="380" width="15" height="15" rx="3" fill="#b5a6ff"/>
+
+    <text x="670" y="425" class="sub">RNL</text>
+    <rect x="718" y="412" width="42" height="15" rx="7" fill="#a99bf5"/>
+    <rect x="766" y="412" width="38" height="15" rx="4" fill="#5cc5b2"/>
+    <rect x="812" y="412" width="15" height="15" rx="3" fill="#9c88ff"/>
+    <rect x="830" y="412" width="15" height="15" rx="3" fill="#b5a6ff"/>
+    <rect x="848" y="412" width="15" height="15" rx="3" fill="#9c88ff"/>
+    <rect x="866" y="412" width="15" height="15" rx="3" fill="#b5a6ff"/>
+  </g>
+
+  <!-- Outputs -->
+  <path d="M1168 200V320" class="axis" marker-end="url(#arrow)"/>
+  <line x1="900" y1="388" x2="1106" y2="388" class="axis" marker-end="url(#arrow)"/>
+  <g transform="translate(1128 334)">
+    <path d="M0 0h44l20 20v58H0z" fill="#ffffff" stroke="#263238" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M44 0v20h20" fill="none" stroke="#263238" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M12 31h39M12 42h39M12 53h31M12 64h28" stroke="#607078" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <text x="1160" y="438" text-anchor="middle" class="label" font-weight="700">TXT / GFF / BED</text>
+  <text x="1160" y="457" text-anchor="middle" class="small">NB-ARC / loci FASTA</text>
+  <text x="1160" y="475" text-anchor="middle" class="small">Statistics / plots</text>
+</svg>

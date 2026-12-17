@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<!--
+  FastNLR full documentation page.
+  Author: Jiwen Zhao (https://github.com/CropCoder)
+  Date: 2026-12-17
+  Purpose: complete user guide, CLI reference, output formats, algorithms and benchmarks.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FastNLR Documentation — Installation, CLI Reference, Outputs and Benchmarks</title>
+<meta name="description" content="Complete FastNLR documentation: installation, CLI reference, DNA and GFF3 joint workflow, output formats, motif library, architecture, validation and benchmarks." />
+<meta name="author" content="FastNLR contributors" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f6b57'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial' font-size='40' font-weight='700' fill='%23fff'%3EF%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/site.css" />
+<script src="assets/site.js"></script>
+</head>
+<body class="docs-page">
+<a class="skip-link" href="#docs-main">Skip to content</a>
+
+<header class="docs-header">
+  <div class="docs-header-inner">
+    <a class="docs-brand" href="index.html" aria-label="FastNLR home">
+      <span class="brand-name">FastNLR</span>
+      <span class="brand-divider">/</span>
+      <span class="docs-label">Docs</span>
+      <span class="ver">v2.1.0</span>
+    </a>
+    <div class="docs-header-actions">
+      <a class="docs-top-link" href="index.html">Home</a>
+      <a class="docs-top-link" href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">GitHub</a>
+      <button class="docs-menu-toggle" id="docsMenuToggle" type="button" aria-label="Open documentation navigation" aria-expanded="false" aria-controls="docsSidebar">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="docs-overlay" id="docsOverlay" aria-hidden="true"></div>
+
+<div class="docs-layout">
+  <aside class="docs-sidebar" id="docsSidebar" aria-label="Documentation navigation">
+    <nav class="docs-nav">
+      <div class="docs-nav-group">
+        <div class="docs-nav-title">Getting started</div>
+        <a href="#overview" aria-current="location">Overview</a>
+        <a href="#installation">Installation</a>
+        <a href="#quick-start">Quick start</a>
+      </div>
+      <div class="docs-nav-group">
+        <div class="docs-nav-title">User guide</div>
+        <a href="#cli-reference">CLI reference</a>
+        <a href="#gff3-comparison">DNA + GFF3 comparison</a>
+        <a href="#output-formats">Output formats</a>
+        <a href="#motif-library">Motif library</a>
+      </div>
+      <div class="docs-nav-group">
+        <div class="docs-nav-title">Design</div>
+        <a href="#features">Detailed features</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#implementation-notes">Implementation notes</a>
+      </div>
+      <div class="docs-nav-group">
+        <div class="docs-nav-title">Evidence</div>
+        <a href="#performance">Performance &amp; benchmarks</a>
+      </div>
+      <div class="docs-nav-group">
+        <div class="docs-nav-title">Project</div>
+        <a href="#citation">Citation &amp; license</a>
+        <a href="#changelog">Changelog</a>
+      </div>
+    </nav>
+    <div class="docs-sidebar-footer">
+      <span>FastNLR v2.1.0 documentation</span>
+      <a href="index.html">Back to homepage</a>
+      <a href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">View source on GitHub</a>
+    </div>
+  </aside>
+
+  <main class="docs-main" id="docs-main">
+    <article class="docs-article">
+
+      <section class="docs-section" id="overview">
+        <span class="eyebrow">Overview</span>
+        <h1>FastNLR Documentation</h1>
+        <p class="docs-lead">FastNLR is a high-speed Rust toolkit for NLR immune-receptor locus annotation in plant genomes. It provides direct DNA genome mode and an optional DNA + GFF3 joint workflow for protein-level classification and result comparison.</p>
+        <ul>
+          <li><strong>DNA genome mode:</strong> scans all six translated reading frames for amino-acid motifs, assembles complete and partial NLR loci, and writes multi-format outputs.</li>
+          <li><strong>DNA + GFF3 joint mode:</strong> completes the DNA stage first, then translates the longest CDS transcript per annotated gene, classifies proteins with 23 bundled Pfam HMMs, and compares the DNA and GFF3 result sets.</li>
+        </ul>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <tbody>
+              <tr><td>Current documentation version</td><td>v2.1.0</td></tr>
+              <tr><td>License</td><td>GPL-3.0-only</td></tr>
+              <tr><td>Distribution</td><td>Bioconda, GitHub Releases, source build, Windows/macOS desktop applications</td></tr>
+              <tr><td>Inputs</td><td>Genome FASTA (plain or gzip); optional GFF3 annotation (plain or gzip)</td></tr>
+              <tr><td>CLI binary</td><td><code>fastnlr</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="section-links">
+          <a href="#installation">Installation</a>
+          <a href="#quick-start">Quick start</a>
+          <a href="#cli-reference">CLI reference</a>
+          <a href="#performance">Benchmarks</a>
+        </div>
+      </section>
+
+      <section class="docs-section" id="installation">
+        <span class="eyebrow">Installation</span>
+        <h2>Installation</h2>
+        <p>Choose a native desktop application, a Linux CLI binary, the Bioconda package, or build from source.</p>
+
+        <h3>Bioconda</h3>
+        <div class="docs-callout warn">
+          <strong>Current package version:</strong> Bioconda currently serves FastNLR v2.0.4. To use v2.1.0, download the prebuilt binary below or build from source until the Bioconda recipe is updated.
+        </div>
+        <div class="code docs-code">
+          <div class="code-head"><span class="fn">bash</span><button class="copy-btn" type="button" data-copy="install-conda">Copy</button></div>
+          <pre id="code-install-conda">conda install bioconda::fastnlr
+
+# Add channels explicitly if they are not in your conda config
+# (conda-forge must come before bioconda)
+conda install -c conda-forge -c bioconda bioconda::fastnlr</pre>
+        </div>
+        <p>Package page: <a href="https://anaconda.org/bioconda/fastnlr" target="_blank" rel="noopener">anaconda.org/bioconda/fastnlr</a>.</p>
+
+        <h3>Prebuilt Linux CLI</h3>
+        <div class="code docs-code">
+          <div class="code-head"><span class="fn">bash</span><button class="copy-btn" type="button" data-copy="install-binary">Copy</button></div>
+          <pre id="code-install-binary">curl -L -o fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz \
+  https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz
+./fastnlr --version
+./fastnlr -i genome.fasta -o result --plant-class dicot</pre>
+        </div>
+        <p>Linux x86_64 binaries target glibc 2.17+ and run on CentOS 7, RHEL 8, Debian 11, Ubuntu 20.04 and newer systems.</p>
+
+        <h3>Desktop applications</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Platform</th><th>Download</th><th>Requirements</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>Windows GUI</td>
+                <td><a href="https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/FastNLR_2.1.0_x64-Windows-setup.exe">FastNLR_2.1.0_x64-Windows-setup.exe</a></td>
+                <td>Windows 10/11 x64, WebView2</td>
+              </tr>
+              <tr>
+                <td>macOS GUI</td>
+                <td><a href="https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/FastNLR_2.1.0_macos_ARM.dmg">FastNLR_2.1.0_macos_ARM.dmg</a></td>
+                <td>macOS 12+, Apple Silicon</td>
+              </tr>
+              <tr>
+                <td>Linux CLI</td>
+                <td><a href="https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz">fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz</a></td>
+                <td>glibc 2.17+</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="docs-callout warn">
+          <strong>Unsigned installers:</strong> Windows and macOS packages are not yet code-signed or notarized. SmartScreen or Gatekeeper may show a warning; these builds are suitable for evaluation while signing credentials are being prepared.
+        </div>
+
+        <h3>From source</h3>
+        <div class="code docs-code">
+          <div class="code-head"><span class="fn">bash</span><button class="copy-btn" type="button" data-copy="install-source">Copy</button></div>
+          <pre id="code-install-source"># Requires Rust 1.85+
+git clone https://github.com/CropCoder/FastNLR.git
+cd FastNLR
+cargo build --release --locked
+
+# binary: target/release/fastnlr
+./target/release/fastnlr -i genome.fasta -o result --plant-class dicot</pre>
+        </div>
+        <p>Desktop application development additionally requires Node.js 22+ and Rust 1.90+.</p>
+      </section>
+
+      <section class="docs-section" id="quick-start">
+        <span class="eyebrow">Quick start</span>
+        <h2>Quick start</h2>
+        <p>FastNLR always runs the six-frame DNA genome stage first. When <code>--gff</code> is supplied, it then runs the GFF3-guided protein stage and writes comparison outputs.</p>
+
+        <h3>DNA genome mode</h3>
+        <div class="code docs-code">
+          <div class="code-head"><span class="fn">bash</span><button class="copy-btn" type="button" data-copy="dna">Copy</button></div>
+          <pre id="code-dna">fastnlr -i genome.fasta -o results -t 8 --plant-class dicot</pre>
+        </div>
+
+        <h3>DNA + GFF3 joint mode</h3>
+        <div class="code docs-code">
+          <div class="code-head"><span class="fn">bash</span><button class="copy-btn" type="button" data-copy="joint">Copy</button></div>
+          <pre id="code-joint">fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot</pre>
+        </div>
+
+        <h3>Resume from a checkpoint</h3>
+        <div class="code docs-code">
+          <div class="code-head"><span class="fn">bash</span><button class="copy-btn" type="button" data-copy="checkpoint">Copy</button></div>
+          <pre id="code-checkpoint">fastnlr -i genome.fasta -o results --plant-class dicot --checkpoint ckpt/</pre>
+        </div>
+
+        <div class="docs-callout">
+          <strong>Required preset:</strong> <code>--plant-class monocot|dicot</code> is required because the DNA genome stage always runs, including with <code>--gff</code>. It controls TIR thresholds and TIR-only locus filtering.
+        </div>
+        <div class="docs-callout info">
+          <strong>Input and coordinate rules:</strong> FASTA identifiers must be unique, every record must contain sequence, and lowercase/soft-masked DNA is supported. <code>.nlr.txt</code>, BED and <code>summary.json</code> use 0-based half-open coordinates; GFF and GFF3 records use 1-based closed coordinates.
+        </div>
+        <div class="docs-callout info">
+          <strong>TIR threshold:</strong> <code>--tir-accept-p</code> must satisfy <code>0 &lt; tir_accept_p &lt;= motif_accept_p</code>; a looser TIR threshold is rejected because TIR motifs have already passed the general motif cutoff.
+        </div>
+      </section>
+
+      <section class="docs-section" id="cli-reference">
+        <span class="eyebrow">Reference</span>
+        <h2>CLI reference</h2>
+        <p>Run <code>fastnlr --help</code> for the built-in help. Short options are <code>-i</code>, <code>-x</code>, <code>-y</code>, <code>-o</code>, <code>-t</code> and <code>-n</code>.</p>
+
+        <h3>Input and output</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>-i &lt;INPUT.genomic.fasta&gt;</code></td><td>Required</td><td>Genome FASTA input, optionally gzip-compressed. IDs must be unique and every record non-empty; lowercase DNA is supported.</td></tr>
+              <tr><td><code>--gff &lt;FILE&gt;</code></td><td>—</td><td>Optional GFF3 annotation, plain or gzipped. Completes DNA first, then runs GFF3-guided protein classification and writes Comparison outputs. <code>--plant-class</code> remains required.</td></tr>
+              <tr><td><code>-o &lt;OUTPUT.DIR&gt;</code></td><td>Required</td><td>Output directory. It is created if missing, and the input filename becomes the output prefix.</td></tr>
+              <tr><td><code>-x &lt;mot.txt&gt;</code></td><td>Built-in</td><td>Optional PWM profile. The standard profile is embedded when omitted.</td></tr>
+              <tr><td><code>-y &lt;store.txt&gt;</code></td><td>Built-in</td><td>Optional CDF profile paired with a custom PWM file.</td></tr>
+              <tr><td><code>--flank &lt;bp&gt;</code></td><td>2000</td><td>Flanking bases included on each side of extracted locus sequences.</td></tr>
+              <tr><td><code>--plant-class &lt;monocot|dicot&gt;</code></td><td>Required</td><td>DNA-stage preset controlling TIR thresholds and TIR-only filtering. Required for DNA and joint modes, including with <code>--gff</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Runtime and observability</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>-t &lt;n&gt;</code></td><td>Auto</td><td>Worker threads. Use no more than the number of physical CPU cores.</td></tr>
+              <tr><td><code>-n &lt;n&gt;</code></td><td>1000</td><td>Number of fragments or GFF3 genes processed per batch.</td></tr>
+              <tr><td><code>--checkpoint &lt;dir&gt;</code></td><td>—</td><td>Save and reload validated motif results. Input, profiles, thresholds, slicing and assembly settings are fingerprinted.</td></tr>
+              <tr><td><code>--progress &lt;mode&gt;</code></td><td><code>auto</code></td><td>Select <code>auto</code>, <code>bar</code>, <code>simple</code> or <code>off</code> progress reporting.</td></tr>
+              <tr><td><code>--log-level &lt;level&gt;</code></td><td><code>info</code></td><td>Set <code>trace</code>, <code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code> logging.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Seeding and thresholds</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>--flexible-seed &lt;n&gt;</code></td><td>3</td><td>Seed when at least <code>n</code> distinct NB-ARC motifs appear in strictly increasing rank order. Enabled by default.</td></tr>
+              <tr><td><code>--no-flexible-seed</code></td><td>—</td><td>Use exact motif-id seed combinations only.</td></tr>
+              <tr><td><code>--require-ploop</code></td><td>—</td><td>Require <code>motif_1</code> for flexible seeding.</td></tr>
+              <tr><td><code>--relaxed-seed &lt;n&gt;</code></td><td>—</td><td>Accept a consecutive run containing at least <code>n</code> NB-ARC motifs. Requires <code>--no-flexible-seed</code>.</td></tr>
+              <tr><td><code>--motif-accept-p &lt;p&gt;</code></td><td><code>1e-5</code></td><td>Final motif acceptance p-value threshold.</td></tr>
+              <tr><td><code>--motif-prelim-p &lt;p&gt;</code></td><td><code>1e-4</code></td><td>Cheap prefilter threshold applied before full p-value evaluation.</td></tr>
+              <tr><td><code>--tir-accept-p &lt;p&gt;</code></td><td>Plant-class preset</td><td>Additional TIR-only threshold. Must satisfy <code>0 &lt; p &lt;= --motif-accept-p</code>.</td></tr>
+              <tr><td><code>--keep-partial-loci</code></td><td>—</td><td>Disable high-precision partial-locus filtering and retain all partial loci (legacy behavior).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Custom motif library</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>--motif-category ID=CAT</code></td><td>—</td><td>Declare a category outside the built-in rules, for example <code>21=CC,25=TIR</code>. Repeatable or comma-separated.</td></tr>
+              <tr><td><code>--seed-combination IDS</code></td><td>—</td><td>Add an exact seed combination such as <code>21,4</code>; separate multiple combinations with semicolons.</td></tr>
+              <tr><td><code>--signature IDS</code></td><td>—</td><td>Add a local fragment signature such as <code>25,26</code>; separate multiple signatures with semicolons.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>GFF3-specific options</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>--hmm &lt;FILE&gt;</code></td><td>—</td><td>Add or override HMM models by accession. Repeatable; each file may contain multiple models. Requires <code>--gff</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="docs-section" id="gff3-comparison">
+        <span class="eyebrow">Workflow</span>
+        <h2>DNA + GFF3 joint workflow and comparison</h2>
+        <p>Adding <code>--gff</code> does not replace DNA genome mode. FastNLR executes an ordered workflow and writes both result sets.</p>
+        <ol>
+          <li><strong>DNA stage:</strong> scan all six frames, assemble loci, apply HMM N-terminal refinement and locus filtering, then write all DNA outputs.</li>
+          <li><strong>GFF3 stage:</strong> parse plain or gzipped GFF3, select the longest CDS transcript per gene, concatenate CDS in transcript order (reverse-complementing on the minus strand), translate with phase handling, and classify proteins with 23 embedded Pfam HMMs.</li>
+          <li><strong>Domain rules:</strong> five models cover NB-ARC, TIR and N-terminal CC families; 18 LRR models are scanned only for NB-ARC/TIR candidates. LRR counts as C-terminal evidence when it lies after the NB-ARC block (or after a TIR block when NB-ARC is absent).</li>
+          <li><strong>Architecture calls:</strong> classify families as TNL, RNL, CNL, NB-only or TIR-only; a protein is an NLR candidate when it has NB-ARC or a passed TIR domain.</li>
+          <li><strong>Comparison:</strong> compare the final DNA locus set (Result1) with the final GFF3 NLR gene set (Result2).</li>
+        </ol>
+
+        <h3>Result definition and matching rules</h3>
+        <ul>
+          <li><strong>Result1:</strong> final DNA genome-mode loci.</li>
+          <li><strong>Result2:</strong> final GFF3-HMM-confirmed NLR genes. Result2 is an annotation-derived internal reference, not an independent experimental gold standard.</li>
+          <li><strong>Primary match:</strong> same <code>seqid</code> and at least 1 bp overlap; strand is ignored for physical overlap.</li>
+          <li><strong>Counting unit:</strong> unique loci with multi-to-many matching. Shared counts are reported separately for Result1 and Result2 so one-to-many overlaps do not inflate denominators.</li>
+          <li><strong>Sensitivity metric:</strong> reciprocal 50% coverage is reported separately from the primary overlap metric.</li>
+          <li><strong>Family agreement:</strong> reported separately from physical location overlap.</li>
+          <li><strong>Status names:</strong> Result1-only loci are <em>potential</em>; Result2-only loci are <em>missed</em>; matching loci are <em>shared</em>.</li>
+        </ul>
+        <div class="docs-callout warn">
+          <strong>Failure policy:</strong> if GFF3 parsing or scanning fails after DNA completion, FastNLR returns DNA-only success with a warning and does not write partial GFF3 or comparison outputs. Explicit cancellation, GFF3 output write failure and comparison failure remain non-zero errors.
+        </div>
+      </section>
+
+      <section class="docs-section" id="output-formats">
+        <span class="eyebrow">Outputs</span>
+        <h2>Output formats</h2>
+        <p>Files are written into <code>-o</code> and prefixed by the input genome filename after removing <code>.fa</code>, <code>.fasta</code>, <code>.fna</code>, <code>.fas</code>, <code>.ffn</code> or <code>.gz</code>.</p>
+
+        <h3>DNA annotation results (9 files)</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>File</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>&lt;prefix&gt;.nlr.txt</code></td><td>Six-column NLR report: sequence, name, domain class, start, end and strand.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.nlr.gff</code></td><td>GFF2 locus intervals with the live run timestamp and <code>FastNLR</code> as source.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.nlr.bed</code></td><td>BED12 motif blocks with completeness and stop-codon colors.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.motifs.bed</code></td><td>Per-motif intervals, scores and p-values.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.nbarc.fasta</code></td><td>P-loop-anchored NB-ARC multiple alignment.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.loci.fasta</code></td><td>Locus sequences with flanking bases and strand-aware orientation.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.stats.tsv</code></td><td>Global, per-chromosome and per-motif statistics.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.summary.txt</code></td><td>Human-readable counts, class breakdown and output inventory.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.summary.json</code></td><td>Machine-readable results for the desktop app and R reporting.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>GFF3 stage outputs (9 files)</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>File</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>&lt;prefix&gt;.gff.cds.fasta</code></td><td>Longest-transcript CDS sequences in gene direction.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.gff.proteins.fasta</code></td><td>Translated proteins used for ordered HMM scanning.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.gff.domains.tsv</code></td><td>Domain evidence with protein, CDS and genomic coordinates.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.gff.genes.tsv</code></td><td>All translated gene/transcript classifications.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.gff.nlr.tsv</code></td><td>NLR candidate subset with class, family and domain layout.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.gff.nlr.gff3</code></td><td>Gene-level NLR annotations in GFF3.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.gff.skipped.tsv</code></td><td>Genes or transcripts skipped during GFF3 parsing or scanning, with the failure reason in the <code>reason</code> column.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.gff.summary.txt</code></td><td>Human-readable run and classification summary.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.gff.summary.json</code></td><td>Machine-readable counts and domain model metadata.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Comparison outputs (4 files)</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>File</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>&lt;prefix&gt;.comparison.summary.json</code></td><td>Rule V2 metadata, unique-locus counts, rates, reciprocal 50% sensitivity, family agreement and per-sequence metrics.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.comparison.summary.txt</code></td><td>Human-readable counts, percentages, reference notice and generated file list.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.comparison.loci.tsv</code></td><td>One row per unique DNA locus and GFF3 NLR gene with shared/potential/missed status.</td></tr>
+              <tr><td><code>&lt;prefix&gt;.comparison.pairs.tsv</code></td><td>All primary same-sequence overlap pairs with overlap length and family-match flags.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>A successful joint run writes 22 result files in total: 9 DNA outputs, 9 GFF3 outputs and 4 comparison outputs. <code>--flank</code> applies to loci FASTA headers and sequence slices; GFF/BED report the unflanked core locus, so the intervals match only when <code>--flank 0</code>.</p>
+
+        <h3>GFF2 header example</h3>
+        <div class="code docs-code">
+          <div class="code-head"><span class="fn">text</span></div>
+          <pre>##gff-version 2
+##source-version FastNLR V2.1.0
+##date 2026-11-09 14:53:40
+##Type DNA</pre>
+        </div>
+      </section>
+
+      <section class="docs-section" id="motif-library">
+        <span class="eyebrow">Motif library</span>
+        <h2>Motif library</h2>
+        <p>The default build ships 22 motif profiles: the classic 20 plus conservative RNL/helper-CC profiles 21 and 23. The repository also contains the full optional 28-motif RNL/TIR library.</p>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Motifs</th><th>What they add</th></tr></thead>
+            <tbody>
+              <tr><td><code>21–24</code></td><td>RNL / helper-NLR N-terminal CC motifs (<code>ADR1</code>, <code>NRG1</code> and Solanaceous <code>NRC</code>); 21 and 23 are also present in the conservative default profile.</td></tr>
+              <tr><td><code>25–28</code></td><td>TIR-family motifs covering short and TIR-only loci that the standard <code>[18,15,13]</code> seed could miss.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="docs-callout info">
+          <strong>Profile count:</strong> relative to the classic 20-profile baseline, the extended library adds eight motifs; relative to the current 22-profile default, it adds six new profiles (22, 24, 25–28). <code>flags.sh</code> exports the required parameters and does not itself add motifs.
+        </div>
+        <div class="code docs-code">
+          <div class="code-head"><span class="fn">bash</span><button class="copy-btn" type="button" data-copy="extlib">Copy</button></div>
+          <pre id="code-extlib">source data/motif_library_rnl_tir/flags.sh
+fastnlr -i genome.fasta -o out \
+  --plant-class dicot \
+  -x data/motif_library_rnl_tir/mot.txt \
+  -y data/motif_library_rnl_tir/store.txt \
+  --motif-category "$TIS_MOTIF_CATEGORY" \
+  --seed-combination "$TIS_SEED_COMBINATION" \
+  --signature "$TIS_SIGNATURE"</pre>
+        </div>
+        <p>Historical Wm82 testing showed improved RNL/helper-NLR coverage; current RefPlantNLR measurements are reported in <a href="#performance">Performance &amp; benchmarks</a>. See the <a href="https://github.com/CropCoder/FastNLR/blob/main/data/motif_library_rnl_tir/README.md" target="_blank" rel="noopener">library README</a> for design rationale and regeneration workflow.</p>
+      </section>
+
+      <section class="docs-section" id="features">
+        <span class="eyebrow">Detailed features</span>
+        <h2>Detailed features</h2>
+        <p>The homepage summarizes the core capabilities. This section records the complete feature set.</p>
+        <div class="docs-feature-grid">
+          <article class="card docs-card">
+            <span class="feature-index">01</span>
+            <h3>High performance</h3>
+            <p>Rust with rayon multithreading, memory-mapped FASTA parsing and SIMD (<code>wide</code>) cross-window scoring. Plant genomes finish in seconds to minutes.</p>
+          </article>
+          <article class="card docs-card">
+            <span class="feature-index">02</span>
+            <h3>Zero-config binary</h3>
+            <p>The standard <code>mot.txt</code> (PWM) and <code>store.txt</code> (CDF) configs are embedded at compile time. Input is checked before scanning: duplicate IDs, empty records and invalid sequence bytes are rejected, while lowercase DNA is supported.</p>
+          </article>
+          <article class="card docs-card">
+            <span class="feature-index">03</span>
+            <h3>Coordinate-consistent</h3>
+            <p>Loci FASTA headers match the sliced sequence after applying <code>--flank</code> and contig-boundary clamping. GFF/BED report the unflanked core locus, so the intervals are equal only when <code>--flank 0</code>.</p>
+          </article>
+          <article class="card docs-card">
+            <span class="feature-index">04</span>
+            <h3>DNA + GFF3 comparison mode</h3>
+            <p>Add <code>--gff</code> to complete DNA first, then translate the longest CDS transcript per gene and classify proteins with 23 bundled Pfam HMMs. FastNLR writes Comparison： shared/unique counts, rates and locus/pair lists while keeping LRR as C-terminal evidence only after the NB-ARC block (or a TIR block when NB-ARC is absent).</p>
+          </article>
+          <article class="card docs-card">
+            <span class="feature-index">05</span>
+            <h3>Resumable runs</h3>
+            <p><code>--checkpoint</code> saves motif results atomically after a complete scan; reruns skip the expensive scanning step and go straight to assembly. A versioned manifest rejects stale inputs, profiles, thresholds or runtime rules instead of silently reusing mismatched results.</p>
+          </article>
+          <article class="card docs-card">
+            <span class="feature-index">06</span>
+            <h3>Rich reporting</h3>
+            <p>Human-readable summary and TSV statistics (global, per-chromosome and per-motif) out of the box, with no external tools required.</p>
+          </article>
+          <article class="card docs-card">
+            <span class="feature-index">07</span>
+            <h3>Flexible seeding, on by default</h3>
+            <p>Category/rank-based seeding runs out of the box and recovers divergent NLR/RNL loci. It is <strong>additive</strong> and never drops a locus that the exact motif-id seed combinations would have found; <code>--no-flexible-seed</code> restores strict behavior.</p>
+          </article>
+          <article class="card docs-card">
+            <span class="feature-index">08</span>
+            <h3>HMM-assisted N-terminal domains</h3>
+            <p>When the PWM library does not identify a CC/TIR domain, the locus is checked with the bundled HMMER profiles also used in the GFF3 comparison stage. HMM hits fill the missing N-terminal domain instead of leaving a bare <code>NBARC-LRR</code>.</p>
+          </article>
+          <article class="card docs-card">
+            <span class="feature-index">09</span>
+            <h3>Tandem-repeat aware assembly</h3>
+            <p>Repeated or duplicated domain units and trailing NB-ARC segments are merged back into their parent locus, so a single gene is not reported as several split loci.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="docs-section" id="architecture">
+        <span class="eyebrow">Architecture</span>
+        <h2>Architecture and pipeline</h2>
+        <p>FastNLR is organized as a layered Rust workspace. Each crate owns one part of the pipeline, and the dependency graph flows bottom-up.</p>
+        <figure class="principle-figure docs-figure">
+          <div class="principle-scroll" tabindex="0" aria-label="FastNLR workflow diagram">
+            <img src="assets/images/workflow-diagram.svg" alt="FastNLR workflow diagram showing genome sequence processing through six-frame translation, PWM/CDF motif scanning, filtering, locus assembly and HMM domain refinement, plus an optional GFF3-guided protein classification branch." width="1280" height="500" loading="lazy" decoding="async" />
+          </div>
+          <figcaption>FastNLR workflow for DNA genome mode and the optional GFF3-guided protein mode.</figcaption>
+        </figure>
+
+        <h3>Execution stages</h3>
+        <ol class="docs-steps">
+          <li class="docs-step"><strong>01 · Fragment</strong><span>Read genome FASTA with overlapping fixed-length fragments.</span></li>
+          <li class="docs-step"><strong>02 · Translate</strong><span>Translate all six reading frames and index coordinates back to the genome.</span></li>
+          <li class="docs-step"><strong>03 · Scan</strong><span>Score amino-acid motifs with PWM configurations and CDF p-value tables using SIMD.</span></li>
+          <li class="docs-step"><strong>04 · Filter</strong><span>Apply signature pre-filters, overlap arbitration and coordinate mapping.</span></li>
+          <li class="docs-step"><strong>05 · Assemble</strong><span>Find exact and flexible seeds, merge seeds and elongate loci; absorb tandem repeats.</span></li>
+          <li class="docs-step"><strong>06 · Refine</strong><span>Complete missing N-terminal domains with HMM evidence and write multi-format outputs.</span></li>
+          <li class="docs-step"><strong>07 · GFF3</strong><span>Parse GFF3 and select the longest CDS transcript for each gene.</span></li>
+          <li class="docs-step"><strong>08 · Protein</strong><span>Extract and translate CDS in transcript direction with phase handling.</span></li>
+          <li class="docs-step"><strong>09 · Domains</strong><span>Scan ordered HMM domains and LRR evidence only for NLR candidates.</span></li>
+          <li class="docs-step"><strong>10 · Compare</strong><span>Classify architecture and write GFF3 and Comparison outputs.</span></li>
+        </ol>
+
+        <h3>Cargo workspace crates</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Crate</th><th>Responsibility</th></tr></thead>
+            <tbody>
+              <tr><td><code>nlr-core</code></td><td>Domain model and hardcoded rule tables (rank, class, color, seed, signature, consensus).</td></tr>
+              <tr><td><code>nlr-config</code></td><td>Parse <code>mot.txt</code> (PWM) and <code>store.txt</code> (CDF); embedded default config support.</td></tr>
+              <tr><td><code>nlr-seq</code></td><td>Six-frame translation, reverse complement, codon table, FASTA reader, GFF3 parser and chopper.</td></tr>
+              <tr><td><code>nlr-scan</code></td><td>Sliding-window scoring, non-overlap arbitration and signature pre-filter with SIMD.</td></tr>
+              <tr><td><code>nlr-assemble</code></td><td>findSeeds, mergeSeeds and elongate assembly, plus tandem-repeat absorption.</td></tr>
+              <tr><td><code>nlr-domain</code></td><td>HMM domain scanning (NB-ARC, TIR, CC, LRR), N-terminal completion and ordered architecture classification.</td></tr>
+              <tr><td><code>nlr-output</code></td><td>txt, GFF, BED, motif BED, alignment FASTA and loci FASTA output.</td></tr>
+              <tr><td><code>nlr-report</code></td><td>Run statistics aggregation, TSV tables and summary JSON.</td></tr>
+              <tr><td><code>nlr-plot</code></td><td>Standalone optional PNG plotting library; not invoked by the CLI result pipeline.</td></tr>
+              <tr><td><code>nlr-cli</code></td><td>CLI entry and pipeline orchestration (rayon, checkpoint, SIGINT); binary: <code>fastnlr</code>.</td></tr>
+              <tr><td><code>nlr-service</code></td><td>Desktop job lifecycle and shared execution service with progress, cancellation and result tracking around <code>nlr-cli</code> workflows.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="docs-section" id="implementation-notes">
+        <span class="eyebrow">Correctness</span>
+        <h2>Implementation notes</h2>
+        <p>Rust unit and integration tests cover coordinate mapping, six-frame translation, motif scanning, three-step assembly with tandem-repeat absorption, GFF3/HMM domain classification, seeding rules, checkpoint integrity, strict profile parsing and every output format. Desktop Vitest tests cover application workflows (currently 175 automated tests: 158 Rust and 17 Vitest).</p>
+        <ol>
+          <li><strong>NB-ARC alignment FASTA:</strong> uses corrected P-loop location logic.</li>
+          <li><strong>Unknown residues:</strong> the NB-ARC alignment FASTA replaces stop codons and unknown amino acids with <code>_</code>.</li>
+          <li><strong>Contig clamp:</strong> the loci FASTA applies a unified coordinate clamp on the last contig.</li>
+          <li><strong>Multi-contig extraction:</strong> the loci FASTA extracts from every contig, not only the first.</li>
+          <li><strong>Coordinate consistency:</strong> the loci FASTA keeps extracted coordinates consistent with the reported GFF/BED coordinates.</li>
+          <li><strong>Run timestamp:</strong> <code>##date</code> uses the current system time; checkpoint resumes retain the first-run timestamp for byte-identical output.</li>
+          <li><strong>GFF labels:</strong> GFF <code>##source-version</code> and the <code>source</code> column are labeled <code>FastNLR</code>.</li>
+          <li><strong>p-value rendering:</strong> motif BED and export TSV use scientific notation for very small values.</li>
+          <li><strong>Strand isolation:</strong> forward- and reverse-strand motifs are assembled independently; a locus cannot mix strands.</li>
+          <li><strong>Cancellation safety:</strong> desktop cancellation cannot persist a partial scan as a complete checkpoint.</li>
+          <li><strong>TIR threshold validation:</strong> TIR acceptance is rejected when it is looser than the generic motif acceptance threshold.</li>
+        </ol>
+      </section>
+
+      <section class="docs-section" id="performance">
+        <span class="eyebrow">Performance</span>
+        <h2>Performance and benchmarks</h2>
+        <p>Memory-mapped FASTA parsing and SIMD scoring keep throughput flat across a roughly 24-fold genome-size range (197 Mb–4.7 Gb). The resource benchmark below used 18 plant genomes, 8 threads and the median of 3 runs.</p>
+
+        <h3>Genome-scale resource benchmark</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Genome</th><th>Size</th><th>Threads</th><th>Wall time</th><th>Peak RSS</th></tr></thead>
+            <tbody>
+              <tr><td><i>Cucumis sativus</i></td><td>197 Mb</td><td>8</td><td>53.5 s</td><td>210 MB</td></tr>
+              <tr><td><i>Glycine max</i></td><td>991 Mb</td><td>8</td><td>269.5 s</td><td>968 MB</td></tr>
+              <tr><td><i>Hordeum vulgare</i></td><td>4.3 Gb</td><td>8</td><td>1174 s</td><td>4159 MB</td></tr>
+              <tr><td><i>Zanthoxylum bungeanum</i></td><td>4.7 Gb</td><td>8</td><td>1230 s</td><td>4625 MB</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Throughput holds at roughly <strong>3.7 Mb/s</strong> end to end, and peak memory stays close to 1:1 with genome size (ratios 0.97–1.15 in the benchmark), so budget RAM on the same order as the assembly. Recorded 4-vs-128-thread runs show 11–17× speedup across five genomes; keep <code>-t</code> at or below the physical core count because oversubscription costs performance.</p>
+
+        <h3>TAIR12 v2.1.0 joint-run validation</h3>
+        <p>The joint workflow was validated on <i>Arabidopsis thaliana</i> TAIR12 (GCA_978657495.1; 142.5 Mb; 5 chromosomes) with built-in motifs, 32 threads and the standard dicot preset.</p>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+            <tbody>
+              <tr><td>DNA stage fragments scanned</td><td>7,918</td></tr>
+              <tr><td>Accepted motifs assembled</td><td>4,929</td></tr>
+              <tr><td>DNA NLR loci</td><td>210 (146 complete)</td></tr>
+              <tr><td>GFF3 genes translated</td><td>26,867</td></tr>
+              <tr><td>GFF3 NLR genes</td><td>199</td></tr>
+              <tr><td>Result1 shared / Result1-only potential</td><td>197 / 210; 13</td></tr>
+              <tr><td>Result2 shared / Result2-only missed</td><td>196 / 199; 3</td></tr>
+              <tr><td>Primary overlapping pairs</td><td>210</td></tr>
+              <tr><td>Output files</td><td>22</td></tr>
+              <tr><td>Representative run</td><td>22.6 s wall time; 587 MB peak RSS</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note-line">Timing and memory are representative values for the benchmark host and depend on CPU, storage and cache state.</p>
+
+        <h3>RefPlantNLR recall (400 curated NLR CDS)</h3>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead><tr><th>Configuration</th><th>Gene recall</th><th>RNL / helper NLR</th></tr></thead>
+            <tbody>
+              <tr><td>Default (22 motifs; flexible on)</td><td>99.75%</td><td>8 / 8</td></tr>
+              <tr><td>Flexible seed (explicit; same semantics)</td><td>99.75%</td><td>8 / 8</td></tr>
+              <tr><td>Extended (28 motifs)</td><td>99.75%</td><td>8 / 8</td></tr>
+              <tr><td>Historical protein mode (pre-2.1.0)</td><td>99.50%</td><td>8 / 8</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>On the historical curated-label benchmark, DNA mode reaches <strong>96.49%</strong> domain-architecture agreement, or <strong>98.19%</strong> once the 12 reference entries whose <code>Structure</code> and <code>Subclass</code> columns contradict each other are excluded. Per-domain F1 is 1.000 (NB-ARC), 0.999 (LRR), 0.995 (TIR) and 0.989 (CC). LRR calls reach 99.7% sensitivity at 100% specificity, and no gene is reported as split loci in this curated set.</p>
+        <div class="docs-callout info">
+          <strong>Metric provenance:</strong> curated-label values are historical and are not interchangeable with current 23-HMM truth metrics. Under the 23-HMM truth definition, v2.0.1 reported 99.75% detection, 87.75% exact class, 93.75% collapsed-family agreement and 94.25% N-terminal agreement.
+        </div>
+
+        <h3>Accuracy charts</h3>
+        <p>The charts below summarize the v2.0.4 DNA-mode benchmark against NLR-Annotator v2.1b. FastNLR v2.1.0 preserves DNA mode and adds the ordered DNA + GFF3 joint workflow.</p>
+        <div class="chart-stack">
+          <figure class="chart-card docs-figure">
+            <img src="assets/images/benchmark-accuracy.png" alt="Genome-level detection accuracy across seven gold-standard genomes and RefPlantNLR positive-control rates for FastNLR and NLR-Annotator." width="2125" height="1594" loading="lazy" decoding="async" />
+            <figcaption><strong>DNA-mode accuracy.</strong> Genome-level detection with Wilson 95% confidence intervals across seven gold-standard genomes, plus RefPlantNLR positive-control concordance (FastNLR v2.0.4 vs NLR-Annotator v2.1b).</figcaption>
+          </figure>
+          <figure class="chart-card docs-figure">
+            <img src="assets/images/refplantnlr-comparison.png" alt="RefPlantNLR overall concordance and family-resolved recall for FastNLR and NLR-Annotator." width="4251" height="2125" loading="lazy" decoding="async" />
+            <figcaption><strong>RefPlantNLR concordance.</strong> Overall detection, class, family, TIR and RNL rates and family-resolved recall on 400 curated NLR CDS (FastNLR v2.0.4 vs NLR-Annotator v2.1b).</figcaption>
+          </figure>
+        </div>
+
+        <h3>Evaluation rules</h3>
+        <p>Genome-versus-GFF3 comparisons follow <code>NLR-Locus-Accuracy-Rule-V2</code>: Result1 is the DNA prediction set, Result2 is the GFF3-HMM set, and unique-locus matching reports shared, missed and potential loci. Legacy <code>gene_recall</code>, <code>locus_precision</code> and <code>f1</code> remain only for historical traceability and are not used for new primary conclusions.</p>
+      </section>
+
+      <section class="docs-section" id="citation">
+        <span class="eyebrow">Citation</span>
+        <h2>Citation and license</h2>
+        <div class="cite">
+          <p>FastNLR is developed and maintained by the project contributors. A dedicated manuscript is in preparation; until then, please cite this repository:</p>
+          <blockquote><em>FastNLR: a high-speed, accurate NLR annotation tool.</em> <a href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">github.com/CropCoder/FastNLR</a></blockquote>
+        </div>
+        <p>When citing benchmark or validation results, include the FastNLR version and the source/version of the genome annotation used as Result2. FastNLR is released under the <strong>GPL-3.0-only</strong> license; see the <a href="https://github.com/CropCoder/FastNLR/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE file</a>.</p>
+      </section>
+
+      <section class="docs-section" id="changelog">
+        <span class="eyebrow">Changelog</span>
+        <h2>Changelog</h2>
+        <p>Release timeline of FastNLR with a short summary of what changed in each version.</p>
+        <div class="timeline">
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v2.1.0</span>
+              <span class="tl-date">2026-12-16</span>
+            </div>
+            <p class="tl-desc">Run DNA and GFF3-guided classification as one ordered workflow, then write Rule V2 shared/unique counts, reciprocal 50% sensitivity, family agreement, and locus/pair lists across the CLI and desktop app.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v2.0.4</span>
+              <span class="tl-date">2026-12-09</span>
+            </div>
+            <p class="tl-desc">Finalize the Linux CLI and Windows/macOS desktop release, require explicit plant class for DNA mode, restore TIR-only desktop results, tighten ordered-domain classification, remove the Web service module, isolate forward and reverse strand assembly, prevent canceled desktop jobs from writing complete partial checkpoints, validate the TIR threshold against the generic motif threshold, and synchronize release metadata.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v2.0.1</span>
+              <span class="tl-date">2026-11-19</span>
+            </div>
+            <p class="tl-desc">Strict FASTA validation now rejects duplicate identifiers, empty records and invalid sequence bytes consistently across plain, gzip and memory-mapped inputs. Lowercase soft-masked DNA translates identically to uppercase sequence, and release metadata is synchronized across the CLI, desktop app, installers and documentation.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.9.2</span>
+              <span class="tl-date">2026-11-12</span>
+            </div>
+            <p class="tl-desc">HMM filtering, completeness finalization, and deterministic motif output now share the same result path across fresh runs and checkpoint recovery. Release assets use the platform-specific Windows installer name and omit separate SHA256 summary files.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.9.1</span>
+              <span class="tl-date">2026-11-11</span>
+            </div>
+            <p class="tl-desc">GFF3-guided gene protein annotation with longest-transcript selection, CDS translation, streaming multithreaded HMM/PWM scanning, protein/CDS/genomic domain coordinates, and an optional annotation workflow across CLI, desktop, and Web APIs.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.8.0</span>
+              <span class="tl-date">2026-11-09</span>
+            </div>
+            <p class="tl-desc">Native Windows and Apple Silicon desktop applications with live progress, cancellation, persistent history, result tables, summary charts, and automated GitHub release packaging.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.7.2</span>
+              <span class="tl-date">2026-11-08</span>
+            </div>
+            <p class="tl-desc">Linux x86_64 release binaries now build against glibc 2.17, restoring compatibility with CentOS 7, RHEL 8, Debian 11, Ubuntu 20.04, and newer.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.7.1</span>
+              <span class="tl-date">2026-11-08</span>
+            </div>
+            <p class="tl-desc">TIR-specific significance threshold, evidence-weighted N-terminal arbitration, and completeness reporting temporarily disabled.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.7.0</span>
+              <span class="tl-date">2026-11-03</span>
+            </div>
+            <p class="tl-desc">Web server, service layer, desktop scaffold, and visualization; loci extraction restricted to the matching contig; release asset naming adjustments.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.6.0</span>
+              <span class="tl-date">2026-10-30</span>
+            </div>
+            <p class="tl-desc">Decouple plot generation from CLI outputs and ship runtime fixes.</p>
+          </div>
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.5.4</span>
+              <span class="tl-date">2026-10-21</span>
+            </div>
+            <p class="tl-desc">Correct version-sensitive documentation.</p>
+          </div>
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.5.3</span>
+              <span class="tl-date">2026-10-16</span>
+            </div>
+            <p class="tl-desc">Require strictly increasing rank for flexible seeding.</p>
+          </div>
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.5.2</span>
+              <span class="tl-date">2026-10-15</span>
+            </div>
+            <p class="tl-desc">Document the relaxed-seeding mutual exclusion in CLI help.</p>
+          </div>
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.5.1</span>
+              <span class="tl-date">2026-10-12</span>
+            </div>
+            <p class="tl-desc">Colourise logs only when attached to a terminal.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.5.0</span>
+              <span class="tl-date">2026-10-12</span>
+            </div>
+            <p class="tl-desc">Accurate domain calls, tandem-repeat-aware assembly, and slimmed output.</p>
+          </div>
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.4.1</span>
+              <span class="tl-date">2026-10-11</span>
+            </div>
+            <p class="tl-desc">Add PF12061 (R1-type CC) HMM and apply workspace-wide rustfmt/clippy cleanup.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.4.0</span>
+              <span class="tl-date">2026-10-09</span>
+            </div>
+            <p class="tl-desc">Add protein input mode with bundled HMMER domain scanning.</p>
+          </div>
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.3.2</span>
+              <span class="tl-date">2026-10-08</span>
+            </div>
+            <p class="tl-desc">Validate motif profiles and stop fabricating significant hits when the CDF is incomplete.</p>
+          </div>
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.3.1</span>
+              <span class="tl-date">2026-10-08</span>
+            </div>
+            <p class="tl-desc">Make NB-ARC alignment robust to extra motifs and deduplicate motifs in assembled loci.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.3.0</span>
+              <span class="tl-date">2026-10-01</span>
+            </div>
+            <p class="tl-desc">Add flexible seeding, a unified output directory, and plotting fixes.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.2.0</span>
+              <span class="tl-date">2026-09-23</span>
+            </div>
+            <p class="tl-desc">Improve CLI UX by surfacing the repository, author, issues, releases, and license.</p>
+          </div>
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.1.1</span>
+              <span class="tl-date">2026-09-20</span>
+            </div>
+            <p class="tl-desc">Require explicit input/output flags and align CLI and source versions.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.1.0</span>
+              <span class="tl-date">2026-09-20</span>
+            </div>
+            <p class="tl-desc">Support motif libraries beyond 20 motifs with CLI-declared categories, seeds, and signatures; add TIR-only seeding and the optional extended RNL/TIR library; streaming chop with fragment-level parallelism.</p>
+          </div>
+          <div class="tl-item major">
+            <span class="tl-dot"></span>
+            <div class="tl-head">
+              <span class="tl-version">v1.0.0</span>
+              <span class="tl-date">2026-08-20</span>
+            </div>
+            <p class="tl-desc">First public release — six-frame translation, PWM+CDF motif scanning, three-step locus assembly, and multi-format output.</p>
+          </div>
+        </div>
+      </section>
+
+    </article>
+
+    <footer class="docs-footer">
+      <div>© 2026 FastNLR · GPL-3.0-only</div>
+      <div class="docs-footer-links">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/CropCoder/FastNLR/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://anaconda.org/bioconda/fastnlr" target="_blank" rel="noopener">Bioconda</a>
+        <a href="https://github.com/CropCoder/FastNLR/issues" target="_blank" rel="noopener">Issues</a>
+      </div>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,646 +1,25 @@
 <!DOCTYPE html>
+<!--
+  FastNLR product homepage.
+  Author: Jiwen Zhao (https://github.com/CropCoder)
+  Date: 2026-12-17
+  Purpose: concise product overview, installation, quick start, features, principle, metrics,
+           and citation.
+-->
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FastNLR — Fast NLR Immune-Receptor Locus Annotation for Plant Genomes</title>
-<meta name="description" content="FastNLR is a high-speed, accurate NLR annotation tool for plant genomes, installable from bioconda with a single conda install bioconda::fastnlr. It scans six reading frames for amino-acid motifs and assembles NLR immune-receptor loci." />
+<meta name="description" content="FastNLR is a high-speed, accurate NLR annotation tool for plant genomes. It scans six reading frames for amino-acid motifs, assembles NLR loci, and optionally runs a GFF3-guided HMM workflow." />
 <meta name="author" content="FastNLR contributors" />
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧬</text></svg>" />
-
-<!--
-  FastNLR 官网介绍页（单文件静态页面）
-  模块结构：
-    1. 全局设计变量与 reset
-    2. 导航栏 Navbar
-    3. Hero 首屏（含终端演示窗口）
-    4. Install 安装（Conda / 预编译二进制 / 源码构建 tab 切换）
-    5. Usage 用法示例 + CLI 完整参数表 + 输出格式
-    6. Features 特性卡片
-    7. Extended motif library 扩展 motif 库
-    8. Architecture 架构（流水线 + crate 分层）
-    9. Performance 性能
-    10. Correctness 正确性 / 修复清单
-    11. Citation 引用 + 页脚
-  依赖：零外部库，纯内联 CSS/JS；字体用系统无衬线栈，可选加载 Inter。
--->
-
-<style>
-/* ============================================================
-   1. 全局设计变量与 reset
-   ============================================================ */
-:root {
-  /* 品牌色 —— 植物绿 + 科技靛蓝渐变 */
-  --green-500: #10b981;
-  --green-600: #059669;
-  --green-700: #047857;
-  --teal-500: #14b8a6;
-  --indigo-500: #6366f1;
-  --violet-500: #8b5cf6;
-  --accent-from: #059669;
-  --accent-via: #0ea5a4;
-  --accent-to: #6366f1;
-
-  /* 中性色 */
-  --bg: #f7f9fb;
-  --bg-soft: #ffffff;
-  --ink: #0b1220;
-  --ink-2: #3f4a5c;
-  --ink-3: #6b7686;
-  --line: #e6eaf0;
-  --line-strong: #d5dbe4;
-
-  /* 卡片与阴影 */
-  --card-bg: #ffffff;
-  --card-border: #e7ebf1;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
-  --shadow-md: 0 6px 16px -6px rgba(16, 24, 40, .10), 0 2px 6px -2px rgba(16, 24, 40, .06);
-  --shadow-lg: 0 24px 48px -16px rgba(16, 24, 40, .18);
-
-  --radius: 14px;
-  --radius-lg: 20px;
-
-  /* 字体 —— 无衬线 */
-  --font: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI",
-          Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: "SFMono-Regular", ui-monospace, "JetBrains Mono", "Cascadia Code",
-          Menlo, Consolas, "Liberation Mono", monospace;
-}
-
-* { box-sizing: border-box; margin: 0; padding: 0; }
-
-html { scroll-behavior: smooth; scroll-padding-top: 82px; -webkit-text-size-adjust: 100%; }
-
-body {
-  font-family: var(--font);
-  color: var(--ink);
-  background: var(--bg);
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  overflow-x: hidden;
-}
-
-a { color: inherit; text-decoration: none; }
-img, svg { display: block; }
-button { font-family: inherit; cursor: pointer; border: none; background: none; }
-
-::selection { background: rgba(16, 185, 129, .22); }
-
-/* 容器 */
-.wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
-
-/* 区块通用 */
-.section { padding: 96px 0; }
-.section--tint { background: var(--bg-soft); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-
-/* 标题通用 */
-.eyebrow {
-  display: inline-flex; align-items: center; gap: 8px;
-  font-size: 12.5px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase;
-  color: var(--green-600);
-}
-.eyebrow::before { content: ""; width: 22px; height: 2px; background: linear-gradient(90deg, var(--accent-from), var(--accent-to)); border-radius: 2px; }
-
-.h2 {
-  font-size: clamp(28px, 4vw, 40px);
-  font-weight: 800; letter-spacing: -.02em; line-height: 1.15;
-  margin: 16px 0 14px; color: var(--ink);
-}
-/* 二级小节标题（CLI 参考、输出格式等） */
-.h3 {
-  font-size: clamp(20px, 2.6vw, 26px);
-  font-weight: 780; letter-spacing: -.015em; line-height: 1.2;
-  margin: 0 0 12px; color: var(--ink);
-}
-.table thead th code, .table td code { font-family: var(--mono); font-size: 12.5px; }
-.table td .mono, .table td code { word-break: break-word; }
-.lead { font-size: 17px; color: var(--ink-2); max-width: 680px; }
-.wide-copy { width: 100%; max-width: none; font-size: 15px; line-height: 1.8; color: var(--ink-2); }
-.wide-copy a { color: var(--green-700); font-weight: 600; }
-.wide-copy a:hover { text-decoration: underline; }
-.download-link {
-  display: inline-flex; margin-top: 12px; color: var(--green-700);
-  font-size: 12.5px; font-weight: 650;
-}
-.download-link:hover { text-decoration: underline; }
-.center { text-align: center; }
-.center .lead { margin: 0 auto; }
-.center .eyebrow { justify-content: center; }
-.center .eyebrow::before { display: none; }
-
-/* ============================================================
-   2. 导航栏 Navbar
-   ============================================================ */
-.nav {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-  background: rgba(255, 255, 255, .72);
-  backdrop-filter: saturate(180%) blur(14px);
-  -webkit-backdrop-filter: saturate(180%) blur(14px);
-  border-bottom: 1px solid transparent;
-  transition: border-color .25s ease, background .25s ease;
-}
-.nav.scrolled { border-bottom-color: var(--line); background: rgba(255, 255, 255, .9); }
-.nav-inner { display: flex; align-items: center; height: 64px; }
-
-.logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -.01em; }
-.logo-mark {
-  width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
-  background: linear-gradient(135deg, var(--accent-from), var(--accent-to));
-  color: #fff; box-shadow: 0 4px 12px -3px rgba(16, 185, 129, .5);
-}
-.logo .ver { font-size: 11px; font-weight: 600; color: var(--ink-3); background: #eef1f6; padding: 2px 7px; border-radius: 99px; }
-
-.nav-links { display: flex; align-items: center; gap: 3px; margin-left: auto; }
-.nav-group { position: relative; }
-.nav-trigger {
-  position: relative; display: inline-flex; align-items: center; gap: 7px;
-  padding: 9px 11px; border-radius: 9px; font-size: 14px; font-weight: 600;
-  color: var(--ink-2); transition: color .16s ease, background .16s ease;
-}
-.nav-trigger::after {
-  content: ""; width: 5px; height: 5px; border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px);
-  transition: transform .18s ease;
-}
-.nav-trigger:hover, .nav-group.open .nav-trigger { color: var(--ink); background: #f1f4f8; }
-.nav-trigger.current { color: var(--green-700); }
-.nav-trigger.current::before {
-  content: ""; position: absolute; left: 11px; right: 11px; bottom: 3px;
-  height: 2px; border-radius: 2px;
-  background: linear-gradient(90deg, var(--accent-from), var(--accent-to));
-}
-.nav-group.open .nav-trigger::after { transform: rotate(225deg) translate(-1px, -1px); }
-.nav-dropdown {
-  position: absolute; top: calc(100% + 9px); left: 50%; z-index: 110;
-  min-width: 238px; padding: 7px; border: 1px solid var(--line);
-  border-radius: 13px; background: #fff; box-shadow: var(--shadow-lg);
-  opacity: 0; visibility: hidden; pointer-events: none;
-  transform: translate(-50%, 7px);
-  transition: opacity .16s ease, transform .16s ease, visibility .16s ease;
-}
-.nav-group.open .nav-dropdown {
-  opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0);
-}
-.nav-dropdown a {
-  display: grid; gap: 2px; padding: 10px 12px; border-radius: 9px;
-  color: var(--ink-2); transition: color .15s ease, background .15s ease;
-}
-.nav-dropdown a strong { font-size: 13.5px; line-height: 1.35; font-weight: 650; color: var(--ink); }
-.nav-dropdown a small { font-size: 11.5px; line-height: 1.4; color: var(--ink-3); }
-.nav-dropdown a:hover, .nav-dropdown a[aria-current="location"] { color: var(--green-700); background: #f0faf7; }
-.nav-dropdown a[aria-current="location"] strong { color: var(--green-700); }
-
-.nav-cta {
-  display: inline-flex; align-items: center; gap: 8px;
-  margin-left: 16px; padding: 9px 16px; border-radius: 10px;
-  background: var(--ink); color: #fff; font-size: 14px; font-weight: 600;
-  transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
-}
-.nav-cta:hover { transform: translateY(-1px); background: #1a2437; box-shadow: var(--shadow-md); }
-
-/* 移动端导航按钮 */
-.nav-burger { display: none; width: 40px; height: 40px; margin-left: auto; border-radius: 10px; border: 1px solid var(--line); }
-.nav-burger span { display: block; width: 18px; height: 2px; background: var(--ink); margin: 3px auto; border-radius: 2px; }
-.mobile-menu {
-  display: none; flex-direction: column; gap: 18px; padding: 16px 28px 22px;
-  max-height: calc(100vh - 64px); overflow-y: auto;
-  border-top: 1px solid var(--line); background: #fff;
-}
-.mobile-group { display: grid; gap: 3px; }
-.mobile-group + .mobile-group { padding-top: 16px; border-top: 1px solid var(--line); }
-.mobile-label {
-  padding: 0 4px 5px; font-size: 10.5px; line-height: 1.3; font-weight: 750;
-  letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3);
-}
-.mobile-menu a {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 9px 4px; font-size: 14.5px; font-weight: 560;
-  color: var(--ink-2); border-radius: 7px;
-}
-.mobile-menu a::after { content: "→"; color: #9aa5b5; font-size: 13px; }
-.mobile-menu a:hover, .mobile-menu a[aria-current="location"] { color: var(--green-700); background: #f4faf8; }
-.mobile-menu.open { display: flex; }
-
-/* ============================================================
-   3. Hero 首屏
-   ============================================================ */
-.hero { position: relative; padding: 168px 0 96px; overflow: hidden; }
-.hero-bg {
-  position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(60% 50% at 15% 10%, rgba(16,185,129,.12), transparent 60%),
-    radial-gradient(50% 50% at 85% 20%, rgba(99,102,241,.12), transparent 60%),
-    radial-gradient(40% 40% at 50% 90%, rgba(20,184,166,.10), transparent 60%);
-}
-.hero-grid {
-  position: absolute; inset: 0; z-index: -2;
-  background-image:
-    linear-gradient(to right, rgba(11,18,32,.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(11,18,32,.035) 1px, transparent 1px);
-  background-size: 46px 46px;
-  mask-image: radial-gradient(75% 60% at 50% 30%, #000 40%, transparent 100%);
-  -webkit-mask-image: radial-gradient(75% 60% at 50% 30%, #000 40%, transparent 100%);
-}
-
-.hero-inner { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; }
-.hero-inner > * { min-width: 0; }
-
-.badge {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 13px; border-radius: 99px; font-size: 13px; font-weight: 600;
-  color: var(--green-700); background: rgba(16,185,129,.1); border: 1px solid rgba(16,185,129,.25);
-}
-.badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green-500); box-shadow: 0 0 0 3px rgba(16,185,129,.18); }
-
-.hero h1 {
-  font-size: clamp(38px, 6vw, 62px);
-  font-weight: 850; letter-spacing: -.035em; line-height: 1.04;
-  margin: 22px 0 20px; color: var(--ink);
-}
-.hero-logo { display: block; width: min(460px, 100%); height: auto; }
-.grad { background: linear-gradient(100deg, var(--accent-from), var(--accent-to)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-
-.hero-sub { font-size: 18px; color: var(--ink-2); max-width: 520px; margin-bottom: 34px; }
-.hero-sub strong { color: var(--ink); font-weight: 640; }
-
-.hero-cta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.btn {
-  display: inline-flex; align-items: center; gap: 9px;
-  padding: 13px 22px; border-radius: 12px; font-size: 15px; font-weight: 650;
-  transition: transform .16s ease, box-shadow .16s ease, background .16s ease, border-color .16s ease;
-}
-.btn-primary {
-  background: linear-gradient(135deg, var(--accent-from), var(--accent-to));
-  color: #fff; box-shadow: 0 10px 24px -8px rgba(16,185,129,.6);
-}
-.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 16px 30px -8px rgba(16,185,129,.65); }
-.btn-ghost { background: #fff; color: var(--ink); border: 1px solid var(--line-strong); }
-.btn-ghost:hover { transform: translateY(-2px); border-color: var(--ink-3); box-shadow: var(--shadow-md); }
-
-.hero-meta { display: flex; gap: 26px; margin-top: 34px; flex-wrap: wrap; }
-.hero-meta .m { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-3); }
-.hero-meta .m b { color: var(--ink); font-weight: 650; }
-
-/* 终端演示窗口 */
-.term {
-  min-width: 0; width: 100%; border-radius: var(--radius-lg); overflow: hidden;
-  background: #0b1220; color: #dbe4f0;
-  box-shadow: var(--shadow-lg);
-  border: 1px solid #1c2537;
-  font-family: var(--mono);
-}
-.term-bar { display: flex; align-items: center; gap: 8px; padding: 13px 16px; background: #111a2c; border-bottom: 1px solid #1c2537; }
-.term-bar .dot { width: 12px; height: 12px; border-radius: 50%; }
-.term-bar .dot.r { background: #ff5f57; } .term-bar .dot.y { background: #febc2e; } .term-bar .dot.g { background: #28c840; }
-.term-bar .title { margin-left: 8px; font-size: 12px; color: #6b7a94; }
-.term-body { padding: 20px 20px 22px; font-size: 13px; line-height: 1.75; }
-.term-body .p { color: #8ea0bd; } .term-body .c { color: #5b6b86; }
-.term-body .cmd { color: #7ee2c3; } .term-body .ok { color: #34d399; } .term-body .hl { color: #c4b5fd; }
-.term-stats {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #1c2537;
-}
-.term-stat { min-width: 0; padding: 9px 10px; border-radius: 8px; background: #0f1a2d; border: 1px solid #22304a; }
-.term-stat strong { display: block; color: #e8eef8; font-size: 14px; line-height: 1.25; letter-spacing: -.01em; }
-.term-stat span { display: block; color: #6f809b; font-size: 9.5px; line-height: 1.3; letter-spacing: .09em; text-transform: uppercase; margin-top: 3px; }
-.cursor { display: inline-block; width: 9px; height: 16px; background: #7ee2c3; vertical-align: -3px; margin-left: 2px; animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-
-/* ============================================================
-   4. 组件：卡片网格（Features 特性卡片）
-   ============================================================ */
-.grid { display: grid; gap: 22px; }
-.grid-3 { grid-template-columns: repeat(3, 1fr); }
-.grid-2 { grid-template-columns: repeat(2, 1fr); }
-
-.card {
-  background: var(--card-bg); border: 1px solid var(--card-border);
-  border-radius: var(--radius); padding: 28px 26px;
-  box-shadow: var(--shadow-sm);
-  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
-  position: relative; overflow: hidden;
-}
-.card:hover { transform: translateY(-4px); box-shadow: var(--shadow-md); border-color: var(--line-strong); }
-.card::after {
-  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-  background: linear-gradient(90deg, var(--accent-from), var(--accent-to));
-  opacity: 0; transition: opacity .22s ease;
-}
-.card:hover::after { opacity: 1; }
-
-.card-icon {
-  width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
-  background: rgba(16,185,129,.1); color: var(--green-600); margin-bottom: 18px;
-}
-.card:nth-child(3n+2) .card-icon { background: rgba(99,102,241,.1); color: var(--indigo-500); }
-.card:nth-child(3n) .card-icon { background: rgba(20,184,166,.12); color: var(--teal-500); }
-
-.card h3 { font-size: 17px; font-weight: 720; letter-spacing: -.01em; margin-bottom: 8px; }
-.card p { font-size: 14.5px; color: var(--ink-2); }
-
-/* ============================================================
-   5. 组件：安装 tab 与代码块（Install 安装）
-   ============================================================ */
-.tabs { display: inline-flex; gap: 4px; background: #eef1f6; padding: 4px; border-radius: 12px; margin: 26px 0 20px; }
-.tab {
-  padding: 9px 18px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--ink-2);
-  transition: all .18s ease;
-}
-.tab.active { background: #fff; color: var(--ink); box-shadow: var(--shadow-sm); }
-
-.code {
-  background: #0b1220; border-radius: var(--radius-lg); overflow: hidden;
-  border: 1px solid #1c2537; font-family: var(--mono); font-size: 13.5px;
-}
-.code-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #1c2537; background: #111a2c; }
-.code-head .fn { color: #8ea0bd; font-size: 12px; }
-.copy-btn { color: #8ea0bd; font-size: 12px; padding: 4px 10px; border-radius: 7px; border: 1px solid #26324a; transition: all .15s ease; }
-.copy-btn:hover { color: #dbe4f0; border-color: #3b4a68; }
-.code pre { padding: 20px; overflow-x: auto; line-height: 1.75; color: #dbe4f0; }
-.code .c { color: #5b6b86; }
-.code .cmd { color: #7ee2c3; }
-.code .opt { color: #c4b5fd; }
-.code .fn2 { color: #93c5fd; }
-
-/* ============================================================
-   6. 组件：用法示例网格（Usage 用法示例）
-   ============================================================ */
-.usage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 30px; }
-.usage-item { background: #fff; border: 1px solid var(--card-border); border-radius: var(--radius); padding: 20px 22px; }
-.usage-item .u-label { font-size: 12.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--green-600); margin-bottom: 12px; }
-.usage-item code { font-family: var(--mono); font-size: 13px; color: var(--ink); line-height: 1.9; display: block; }
-
-/* CLI reference: category tabs + compact option cards */
-.reference-tabs {
-  display: flex; flex-wrap: wrap; gap: 5px; width: fit-content; max-width: 100%;
-  padding: 5px; border-radius: 12px; background: #eef1f6;
-}
-.ref-tab {
-  padding: 9px 13px; border-radius: 8px; font-size: 12.5px; line-height: 1.3;
-  font-weight: 650; color: var(--ink-2); white-space: nowrap;
-  transition: color .16s ease, background .16s ease, box-shadow .16s ease;
-}
-.ref-tab:hover { color: var(--ink); }
-.ref-tab.active { color: var(--ink); background: #fff; box-shadow: var(--shadow-sm); }
-.ref-panel { margin-top: 18px; }
-.option-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.option-card {
-  min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px;
-  background: #fff; box-shadow: var(--shadow-sm);
-  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
-}
-.option-card:hover { transform: translateY(-2px); border-color: var(--line-strong); box-shadow: var(--shadow-md); }
-.opt-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.option-card code {
-  min-width: 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.45;
-  font-weight: 650; color: var(--green-700); overflow-wrap: anywhere;
-}
-.opt-badge {
-  flex: 0 0 auto; padding: 2px 6px; border-radius: 99px; background: #eef1f6;
-  color: var(--ink-3); font-size: 9.5px; line-height: 1.5; font-weight: 700;
-  letter-spacing: .05em; text-transform: uppercase;
-}
-.opt-badge.required { color: #b45309; background: #fff7e6; }
-.opt-badge.default { color: var(--green-700); background: #eaf8f3; }
-.opt-badge.protein { color: var(--indigo-500); background: #eef0ff; }
-.option-card p { font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
-
-/* Platform downloads */
-.download-grid {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px; margin-top: 34px;
-}
-.download-card {
-  min-width: 0; min-height: 244px; padding: 28px 24px 24px;
-  display: flex; flex-direction: column; align-items: center; text-align: center;
-  border: 1px solid var(--line); border-radius: var(--radius-lg);
-  background: #fff; box-shadow: var(--shadow-sm);
-  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
-}
-.download-card:hover { transform: translateY(-4px); border-color: var(--line-strong); box-shadow: var(--shadow-md); }
-.platform-logo {
-  width: 68px; height: 68px; display: grid; place-items: center;
-  border-radius: 18px; background: #f6f8fb;
-}
-.platform-logo svg { width: 40px; height: 40px; }
-.download-card.windows .platform-logo { background: #edf6ff; }
-.download-card.macos .platform-logo { background: #f2f3f5; }
-.download-card.linux .platform-logo { background: #fff8e8; }
-.download-card h3 { margin: 16px 0 2px; font-size: 18px; line-height: 1.3; font-weight: 750; }
-.platform-meta { color: var(--ink-3); font-family: var(--mono); font-size: 11.5px; }
-.download-button {
-  width: 100%; margin-top: auto; padding: 11px 16px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  border-radius: 10px; background: var(--ink); color: #fff;
-  font-size: 13.5px; font-weight: 650;
-  transition: transform .16s ease, background .16s ease, box-shadow .16s ease;
-}
-.download-button:hover { transform: translateY(-1px); background: #1a2437; box-shadow: var(--shadow-md); }
-.download-button svg { width: 15px; height: 15px; }
-
-/* Output formats: grouped file cards */
-.output-groups {
-  display: grid; grid-template-columns: 1fr; gap: 20px; margin-top: 28px;
-}
-.output-group {
-  padding: 22px; border: 1px solid var(--line); border-radius: var(--radius-lg);
-  background: #fff; box-shadow: var(--shadow-sm);
-}
-.output-group-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.output-group h4 { font-size: 17px; line-height: 1.3; color: var(--ink); }
-.output-kicker { font-size: 10.5px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--green-600); margin-bottom: 5px; }
-.output-count { flex: 0 0 auto; padding: 3px 8px; border-radius: 99px; background: #f0faf7; color: var(--green-700); font-size: 10.5px; font-weight: 700; }
-.output-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
-.output-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fafbfd; }
-.output-card code { display: block; margin-bottom: 6px; font-family: var(--mono); font-size: 11.5px; line-height: 1.45; font-weight: 650; color: var(--green-700); overflow-wrap: anywhere; }
-.output-card p { font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
-.output-card.protein code { color: var(--indigo-500); }
-.output-snippet { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
-.output-snippet summary { cursor: pointer; color: var(--ink-3); font-size: 12.5px; font-weight: 650; }
-.output-snippet pre {
-  margin-top: 10px; padding: 14px 16px; border-radius: 10px; overflow-x: auto;
-  background: #0b1220; color: #dbe4f0; font-family: var(--mono);
-  font-size: 12px; line-height: 1.7;
-}
-
-/* ============================================================
-   7. Architecture 架构
-   ============================================================ */
-.pipeline {
-  display: flex; align-items: stretch; gap: 8px; margin: 36px 0 40px; flex-wrap: wrap;
-}
-.pipe-step {
-  flex: 1 1 130px; min-width: 120px; background: #fff; border: 1px solid var(--line);
-  border-radius: 12px; padding: 16px 14px; text-align: center; position: relative;
-  box-shadow: var(--shadow-sm); transition: transform .2s ease, box-shadow .2s ease;
-}
-.pipe-step:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
-.pipe-step .n { font-size: 11px; font-weight: 700; color: var(--green-600); letter-spacing: .06em; }
-.pipe-step .t { font-size: 13.5px; font-weight: 650; margin-top: 6px; }
-.pipe-step .d { font-size: 11.5px; color: var(--ink-3); margin-top: 4px; }
-.pipe-arrow { align-self: center; color: var(--ink-3); font-size: 18px; flex: 0 0 auto; }
-
-.crates { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 20px; }
-.crate {
-  display: grid; grid-template-columns: 180px 1fr; gap: 20px; align-items: baseline;
-  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 20px;
-  transition: border-color .18s ease, box-shadow .18s ease;
-}
-.crate:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
-.crate .cname { font-family: var(--mono); font-size: 13.5px; font-weight: 650; color: var(--green-700); }
-.crate .cdesc { font-size: 14px; color: var(--ink-2); }
-
-/* ============================================================
-   8. Performance 性能
-   ============================================================ */
-.stats-band {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 48px;
-}
-.stat { text-align: center; padding: 26px 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
-.stat .val { font-size: clamp(30px, 4vw, 42px); font-weight: 850; letter-spacing: -.02em; background: linear-gradient(120deg, var(--accent-from), var(--accent-to)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.stat .lbl { font-size: 13px; color: var(--ink-3); margin-top: 4px; }
-
-.table { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); }
-.table table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
-.table th, .table td { padding: 15px 20px; text-align: left; font-size: 14.5px; }
-.table thead th { background: #f4f7fb; font-size: 12.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); font-weight: 700; border-bottom: 1px solid var(--line); }
-.table tbody tr { border-bottom: 1px solid var(--line); }
-.table tbody tr:last-child { border-bottom: none; }
-.table tbody tr:hover { background: #fafbfd; }
-.table td.mono { font-family: var(--mono); font-size: 13px; color: var(--green-700); font-weight: 600; }
-
-/* ============================================================
-   9. Correctness 正确性 / 修复清单
-   ============================================================ */
-.fixes { margin-top: 30px; display: grid; gap: 12px; }
-.fix { display: flex; gap: 14px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; transition: border-color .18s ease, box-shadow .18s ease; }
-.fix:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
-.fix .idx { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; background: rgba(16,185,129,.12); color: var(--green-700); }
-.fix .ft { font-size: 14.5px; color: var(--ink-2); padding-top: 2px; }
-.fix .ft code { font-family: var(--mono); font-size: 12.5px; color: var(--indigo-500); background: #eef1f6; padding: 1px 5px; border-radius: 5px; }
-
-/* ============================================================
-   10. Citation 引用 + 页脚
-   ============================================================ */
-.cite { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 28px 30px; box-shadow: var(--shadow-sm); }
-.cite blockquote { font-size: 15.5px; color: var(--ink-2); font-style: italic; border-left: 3px solid var(--green-500); padding-left: 18px; margin: 14px 0; }
-.cite p { font-size: 14.5px; color: var(--ink-2); }
-.cite a { color: var(--green-600); font-weight: 600; }
-.cite a:hover { text-decoration: underline; }
-
-/* ============================================================
-   组件：版本更新日志时间线（Changelog）
-   ============================================================ */
-.timeline {
-  position: relative;
-  margin: 40px 0 0;
-}
-.timeline::before {
-  content: "";
-  position: absolute;
-  left: 7px;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  background: linear-gradient(180deg, var(--accent-from), var(--accent-via), var(--accent-to));
-  border-radius: 2px;
-  opacity: .55;
-}
-.tl-item {
-  position: relative;
-  padding: 0 0 26px 36px;
-}
-.tl-item:last-child { padding-bottom: 0; }
-.tl-dot {
-  position: absolute;
-  left: 0;
-  top: 5px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--bg-soft);
-  border: 2px solid var(--teal-500);
-  box-shadow: 0 0 0 4px var(--bg);
-}
-.tl-item.major .tl-dot { background: var(--green-600); border-color: var(--green-600); }
-.tl-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.tl-version {
-  font-family: var(--mono);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-}
-.tl-date {
-  font-family: var(--mono);
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-.tl-desc {
-  margin-top: 4px;
-  font-size: 14.5px;
-  line-height: 1.65;
-  color: var(--ink-2);
-}
-
-.footer { padding: 40px 0; border-top: 1px solid var(--line); margin-top: 96px; }
-.footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
-.footer .f-links { display: flex; gap: 22px; font-size: 14px; color: var(--ink-3); }
-.footer .f-links a:hover { color: var(--ink); }
-.footer .copy { font-size: 13.5px; color: var(--ink-3); }
-
-/* ============================================================
-   动效：滚动渐入 reveal
-   ============================================================ */
-.reveal { opacity: 0; transform: translateY(26px); transition: opacity .6s ease, transform .6s ease; }
-.reveal.in { opacity: 1; transform: translateY(0); }
-
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .reveal { opacity: 1; transform: none; transition: none; }
-  .cursor { animation: none; }
-}
-
-/* 响应式 */
-@media (max-width: 960px) {
-  .hero-inner { grid-template-columns: 1fr; gap: 44px; }
-  .grid-3 { grid-template-columns: 1fr 1fr; }
-  .download-grid { gap: 12px; }
-  .download-card { padding: 24px 18px 20px; }
-  .usage-grid { grid-template-columns: 1fr; }
-  .output-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stats-band { grid-template-columns: 1fr 1fr; }
-  .nav-links, .nav .nav-cta { display: none; }
-  .nav-burger { display: block; }
-  .hero { padding: 130px 0 72px; }
-}
-@media (max-width: 560px) {
-  .grid-3, .grid-2 { grid-template-columns: 1fr; }
-  .download-grid { grid-template-columns: 1fr; margin-top: 28px; }
-  .stats-band { grid-template-columns: 1fr; }
-  .crate { grid-template-columns: 1fr; gap: 6px; }
-  .section { padding: 64px 0; }
-  .option-grid, .output-grid { grid-template-columns: 1fr; }
-  .output-group { padding: 18px; }
-  .ref-tab { flex: 1 1 auto; text-align: center; }
-  .term-body { padding: 18px 16px 20px; font-size: 12px; }
-  .term-stats { gap: 6px; }
-  .term-stat { padding: 8px 7px; }
-  .term-stat strong { font-size: 12.5px; }
-  .term-stat span { font-size: 8.5px; letter-spacing: .06em; }
-}
-</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f6b57'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial' font-size='40' font-weight='700' fill='%23fff'%3EF%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/site.css" />
+<script src="assets/site.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
-<!-- ============================================================
-     导航栏
-     ============================================================ -->
 <nav class="nav" id="nav" aria-label="Primary navigation">
   <div class="wrap nav-inner">
     <a href="#top" class="logo" aria-label="FastNLR home">
@@ -648,113 +27,68 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
       <span class="ver">v2.1.0</span>
     </a>
     <div class="nav-links">
-      <div class="nav-group">
-        <button class="nav-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-start">
-          Get started
-        </button>
-        <div class="nav-dropdown" id="nav-start">
-          <a href="#install"><strong>Install</strong><small>Bioconda, binaries, or source</small></a>
-          <a href="#usage"><strong>Usage</strong><small>CLI workflows and output formats</small></a>
-        </div>
-      </div>
-      <div class="nav-group">
-        <button class="nav-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-methods">
-          Methods
-        </button>
-        <div class="nav-dropdown" id="nav-methods">
-          <a href="#features"><strong>Features</strong><small>Core annotation capabilities</small></a>
-          <a href="#library"><strong>Motif library</strong><small>Built-in and extended profiles</small></a>
-          <a href="#architecture"><strong>Architecture</strong><small>Pipeline and Rust crates</small></a>
-        </div>
-      </div>
-      <div class="nav-group">
-        <button class="nav-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-evidence">
-          Evidence
-        </button>
-        <div class="nav-dropdown" id="nav-evidence">
-          <a href="#performance"><strong>Performance</strong><small>Benchmarks and resource use</small></a>
-          <a href="#correctness"><strong>Correctness</strong><small>Validation and regression fixes</small></a>
-        </div>
-      </div>
-      <div class="nav-group">
-        <button class="nav-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-project">
-          Project
-        </button>
-        <div class="nav-dropdown" id="nav-project">
-          <a href="#citation"><strong>Citation</strong><small>Acknowledgements and citation</small></a>
-          <a href="#changelog"><strong>Changelog</strong><small>Version history and changes</small></a>
-        </div>
-      </div>
+      <a href="#install">Install</a>
+      <a href="#usage">Quick start</a>
+      <a href="#features">Features</a>
+      <a href="#principle">Method</a>
+      <a href="#performance">Metrics</a>
+      <a href="#citation">Citation</a>
+      <a class="nav-docs" href="doc.html">Documentation</a>
     </div>
-    <a class="nav-cta" href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-1.96c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.78 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.66.41.35.78 1.05.78 2.12v3.14c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    <a class="nav-external" href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener" aria-label="FastNLR on GitHub">
       GitHub
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </a>
     <button class="nav-burger" id="burger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobileMenu">
       <span></span><span></span><span></span>
     </button>
   </div>
   <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
-    <div class="mobile-group">
-      <span class="mobile-label">Get started</span>
-      <a href="#install">Install</a>
-      <a href="#usage">Usage</a>
-    </div>
-    <div class="mobile-group">
-      <span class="mobile-label">Methods</span>
-      <a href="#features">Features</a>
-      <a href="#library">Motif library</a>
-      <a href="#architecture">Architecture</a>
-    </div>
-    <div class="mobile-group">
-      <span class="mobile-label">Evidence</span>
-      <a href="#performance">Performance</a>
-      <a href="#correctness">Correctness</a>
-    </div>
-    <div class="mobile-group">
-      <span class="mobile-label">Project</span>
-      <a href="#citation">Citation</a>
-      <a href="#changelog">Changelog</a>
-    </div>
+    <a href="#install">Install</a>
+    <a href="#usage">Quick start</a>
+    <a href="#features">Features</a>
+    <a href="#principle">Method</a>
+    <a href="#performance">Metrics</a>
+    <a href="#citation">Citation</a>
+    <a href="doc.html">Documentation</a>
+    <a href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">GitHub</a>
   </div>
 </nav>
 
-<!-- ============================================================
-     Hero 首屏
-     ============================================================ -->
 <header class="hero" id="top">
-  <div class="hero-bg"></div>
-  <div class="hero-grid"></div>
   <div class="wrap hero-inner">
     <div>
       <h1><img class="hero-logo" src="logo.png" alt="FastNLR"></h1>
       <p class="hero-sub">
-        FastNLR scans the <strong>six reading frames</strong> of a genome assembly for amino-acid
-        motifs and assembles them into complete and partial <strong>NLR loci</strong> with
-        multithreading, memory-mapped input, checkpoint resume, and coordinate-consistent output.
+        FastNLR rapidly and efficiently identifies <strong>NLR loci</strong> from plant genomes
+        for <strong>pan-genome disease-resistance research</strong>.
       </p>
+      <div class="hero-bioconda">
+        <h3>Install with Bioconda</h3>
+        <div class="hero-command">
+          <code id="code-conda">conda install bioconda::fastnlr</code>
+          <button class="copy-btn hero-copy-btn" type="button" data-copy="conda" aria-label="Copy Bioconda install command">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span class="copy-label">Copy</span>
+          </button>
+        </div>
+      </div>
       <div class="hero-cta">
         <a class="btn btn-primary" href="#install">
           Get started
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
-        <a class="btn btn-ghost" href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-1.96c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.78 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.66.41.35.78 1.05.78 2.12v3.14c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-          View on GitHub
+        <a class="btn btn-ghost" href="doc.html">
+          Documentation
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
-      </div>
-      <div class="hero-meta">
-        <div class="m"><b>GPL-3.0</b> License</div>
-        <div class="m"><b>Rust 1.85+</b> toolchain</div>
-        <div class="m"><b>bioconda</b> Linux CLI</div>
       </div>
     </div>
 
-    <!-- 终端演示窗口 -->
-    <div class="term reveal">
+    <div class="term">
       <div class="term-bar">
-        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-        <span class="title">fastnlr 2.1.0 — joint DNA + GFF3 comparison</span>
+        <span class="title">Example run · TAIR12</span>
+        <span class="term-version">fastnlr 2.1.0</span>
       </div>
       <div class="term-body">
         <span class="p">$</span> <span class="cmd">fastnlr -i TAIR12_genomic.fna --gff TAIR12.gff -o results -t 32 --plant-class dicot</span><br/>
@@ -763,27 +97,21 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
         <span class="ok">[OK]</span> 7,918 fragments scanned across 5 chromosomes<br/>
         <span class="ok">[OK]</span> 4,929 motifs assembled into 210 DNA NLR loci<br/>
         <span class="ok">[OK]</span> 26,867 genes translated into 199 GFF3 NLR genes<br/>
-        <span class="ok">[OK]</span> Rule V2 comparison · 197 shared / 13 DNA-only / 3 GFF3-only<br/>
+        <span class="ok">[OK]</span> Comparison： DNA 197/210 shared · GFF3 196/199 shared<br/>
+        <span class="c"># DNA-only 13 · GFF3-only 3 · 210 overlap pairs</span><br/>
         <span class="ok">[OK]</span> 22 result files written to <span class="cmd">results/</span><br/>
-        <span class="p">Done in <span class="hl">25.5 s</span> · peak RSS <span class="hl">609 MB</span></span><span class="cursor"></span>
-        <div class="term-stats" aria-label="TAIR12 run results">
-          <div class="term-stat"><strong>210</strong><span>DNA loci</span></div>
-          <div class="term-stat"><strong>199</strong><span>GFF3 genes</span></div>
-          <div class="term-stat"><strong>197</strong><span>Shared loci</span></div>
-        </div>
+        <span class="p">Done in <span class="hl">22.6 s</span> · peak RSS <span class="hl">587 MB</span></span><span class="cursor"></span>
       </div>
     </div>
   </div>
 </header>
 
-<!-- ============================================================
-     Install 安装
-     ============================================================ -->
+<main id="main">
 <section class="section section--tint" id="install">
   <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Install</span>
-      <h2 class="h2">Up and running in one command</h2>
+    <div class="section-head reveal">
+      <h2 class="h2">Download and install</h2>
+      <p class="lead">Native desktop builds for Windows and macOS, a Linux CLI binary, and Bioconda packaging.</p>
     </div>
 
     <div class="download-grid reveal" aria-label="FastNLR downloads">
@@ -836,1022 +164,305 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
       </article>
     </div>
 
-    <div style="margin: 30px auto 0;">
-      <div class="tabs reveal" role="tablist">
-        <button class="tab active" data-tab="conda" role="tab">Conda</button>
-        <button class="tab" data-tab="binary" role="tab">Prebuilt binary</button>
-        <button class="tab" data-tab="source" role="tab">Build from source</button>
-      </div>
-
-      <!-- bioconda 安装（推荐） -->
-      <div class="code reveal" id="panel-conda">
-        <div class="code-head"><span class="fn">shell</span><button class="copy-btn" data-copy="conda">Copy</button></div>
-        <pre id="code-conda"><span class="c"># recommended: install from bioconda</span>
-conda install <span class="opt">bioconda::fastnlr</span>
-
-<span class="c"># add channels explicitly if they are not in your conda config</span>
-<span class="c"># (conda-forge must come before bioconda)</span>
-conda install <span class="cmd">-c</span> conda-forge <span class="cmd">-c</span> bioconda <span class="opt">bioconda::fastnlr</span>
-
-<span class="c"># then annotate a genome</span>
-fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result <span class="cmd">--plant-class</span> dicot</pre>
-      </div>
-
-      <!-- 预编译二进制 -->
-      <div class="code reveal" id="panel-binary" style="display: none;">
-        <div class="code-head"><span class="fn">shell</span><button class="copy-btn" data-copy="binary">Copy</button></div>
-        <pre id="code-binary"><span class="c"># Linux x86_64 binaries target glibc 2.17+, so they run on
-# CentOS 7 / RHEL 8 / Debian 11 / Ubuntu 20.04 and newer.</span>
-<span class="c"># Download from Releases, then:</span>
-curl -L -o fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz \
-  <span class="opt">https://github.com/CropCoder/FastNLR/releases/download/v2.1.0/fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz</span>
-tar -xzf fastnlr-v2.1.0-x86_64-unknown-linux-gnu.tar.gz
-./fastnlr --version
-
-<span class="c"># Annotate a genome (prefix-derived subfiles)</span>
-./fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result <span class="cmd">--plant-class</span> dicot</pre>
-      </div>
-
-      <!-- 源码构建 -->
-      <div class="code reveal" id="panel-source" style="display: none;">
-        <div class="code-head"><span class="fn">shell</span><button class="copy-btn" data-copy="source">Copy</button></div>
-        <pre id="code-source"><span class="c"># Requires Rust 1.85+</span>
-git clone <span class="opt">https://github.com/CropCoder/FastNLR.git</span>
-cd FastNLR
-cargo build --release
-
-<span class="c"># binary: target/release/fastnlr</span>
-./target/release/fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> result <span class="cmd">--plant-class</span> dicot</pre>
-      </div>
-
-      <p class="wide-copy reveal" style="margin-top: 26px;">
-        The <code>-o</code> directory contains the full result set prefixed by the genome
-        filename: <code>*.nlr.txt</code>, <code>*.nlr.gff</code>, <code>*.nlr.bed</code>,
-        <code>*.motifs.bed</code>, <code>*.nbarc.fasta</code>, <code>*.loci.fasta</code>,
-        <code>*.stats.tsv</code>, <code>*.summary.txt</code>, and <code>*.summary.json</code>.
-        Package page:
-        <a href="https://anaconda.org/bioconda/fastnlr" target="_blank" rel="noopener">anaconda.org/bioconda/fastnlr</a>.
-      </p>
-    </div>
+    <p class="section-note">
+      <strong>Platform requirements:</strong> Windows 10/11 x64 requires the WebView2 Runtime.
+      macOS builds target Apple Silicon (arm64) on macOS 12 or newer. Linux CLI binaries target
+      x86_64 with glibc 2.17+ and run on CentOS 7, RHEL 8, Debian 11, Ubuntu 20.04, or newer.
+      <strong>Installer signing:</strong> Windows and macOS packages are not yet code-signed or
+      notarized, so SmartScreen or Gatekeeper may show a warning. Download only from the official
+      GitHub Releases page, and run <code>./fastnlr --help</code> after extracting the Linux archive
+      to verify the CLI.
+    </p>
   </div>
 </section>
 
-<!-- ============================================================
-     Usage 用法示例
-     ============================================================ -->
 <section class="section" id="usage">
   <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Usage</span>
-      <h2 class="h2">Common workflows</h2>
-      <p class="lead">One flag, one job. Compose exactly the outputs you need.</p>
+    <div class="section-head reveal">
+      <h2 class="h2">Two ways to run FastNLR</h2>
+      <p class="lead">Search NLR loci directly from genome sequence, or extend the DNA results with GFF3 gene models for protein classification and comparison.</p>
     </div>
 
-    <div class="usage-grid">
-      <div class="usage-item reveal">
-        <div class="u-label">Basic annotation</div>
-        <code>fastnlr -i genome.fasta -o results --plant-class dicot</code>
-      </div>
-      <div class="usage-item reveal">
-        <div class="u-label">Multithreading</div>
-        <code>fastnlr -i genome.fasta -o results -t 8 --plant-class dicot</code>
-      </div>
-      <div class="usage-item reveal">
-        <div class="u-label">Flexible seeding (on by default)</div>
-        <code>fastnlr -i genome.fasta -o results --plant-class dicot --no-flexible-seed  # opt out</code>
-      </div>
-      <div class="usage-item reveal">
-        <div class="u-label">Custom motif config</div>
-        <code>fastnlr -i genome.fasta -x custom_mot.txt -y custom_store.txt -o results --plant-class dicot</code>
-      </div>
-      <div class="usage-item reveal">
-        <div class="u-label">Extended RNL / TIR library</div>
-        <code>source data/motif_library_rnl_tir/flags.sh  # adds 8 motifs</code>
-      </div>
-      <div class="usage-item reveal">
-        <div class="u-label">DNA + GFF3 joint comparison</div>
-        <code>fastnlr -i genome.fasta --gff annotation.gff3 -o results --plant-class dicot</code>
-      </div>
+    <div class="usage-list reveal">
+      <article class="usage-row">
+        <div class="usage-copy">
+          <span class="usage-index" aria-hidden="true">01</span>
+          <h3>DNA genome mode</h3>
+          <p>Searches NLR loci directly from the genome sequence alone, using six-frame translation, motif scoring and locus assembly.</p>
+          <ul class="usage-points">
+            <li>Genome FASTA input only</li>
+            <li>No GFF3 annotation required</li>
+            <li>Multi-format DNA locus outputs</li>
+          </ul>
+        </div>
+        <div class="usage-execution">
+          <span class="usage-command-label">Shell</span>
+          <code>fastnlr -i genome.fasta -o results -t 8<br/>&nbsp;&nbsp;--plant-class dicot</code>
+          <a href="doc.html#cli-reference">DNA-mode CLI details</a>
+        </div>
+      </article>
+
+      <article class="usage-row">
+        <div class="usage-copy">
+          <span class="usage-index" aria-hidden="true">02</span>
+          <h3>GFF3 extended mode</h3>
+          <p>Builds on the DNA search results, then uses GFF3 gene models for protein-level annotation and comparison of both result sets.</p>
+          <ul class="usage-points">
+            <li>DNA results are written first</li>
+            <li>GFF3-guided protein classification</li>
+            <li>Shared and mode-specific locus lists</li>
+          </ul>
+        </div>
+        <div class="usage-execution">
+          <span class="usage-command-label">Shell</span>
+          <code>fastnlr -i genome.fasta --gff annotation.gff3<br/>&nbsp;&nbsp;-o results --plant-class dicot</code>
+          <a href="doc.html#gff3-comparison">GFF3 workflow and comparison rules</a>
+        </div>
+      </article>
     </div>
 
-    <!-- CLI reference: category tabs + option cards -->
-    <div class="center reveal" style="margin-top: 54px;">
-      <h3 class="h3">CLI reference</h3>
-      <p class="lead">Browse options by task. Short flags are <code>-i/-x/-y/-o/-t/-n</code>; run
-        <code>fastnlr --help</code> for the command-line reference.</p>
-    </div>
-
-    <div class="reveal" style="margin-top: 30px;">
-      <div class="reference-tabs" role="tablist" aria-label="CLI option categories">
-        <button class="ref-tab active" type="button" role="tab" id="cli-tab-input" aria-selected="true" aria-controls="cli-panel-input" data-ref="input">Input &amp; output</button>
-        <button class="ref-tab" type="button" role="tab" id="cli-tab-runtime" aria-selected="false" aria-controls="cli-panel-runtime" data-ref="runtime" tabindex="-1">Runtime</button>
-        <button class="ref-tab" type="button" role="tab" id="cli-tab-seeding" aria-selected="false" aria-controls="cli-panel-seeding" data-ref="seeding" tabindex="-1">Seeding &amp; thresholds</button>
-        <button class="ref-tab" type="button" role="tab" id="cli-tab-library" aria-selected="false" aria-controls="cli-panel-library" data-ref="library" tabindex="-1">Custom library</button>
-        <button class="ref-tab" type="button" role="tab" id="cli-tab-protein" aria-selected="false" aria-controls="cli-panel-protein" data-ref="protein" tabindex="-1">Joint GFF3 mode</button>
-      </div>
-
-      <div class="ref-panel" id="cli-panel-input" role="tabpanel" aria-labelledby="cli-tab-input">
-        <div class="option-grid">
-          <div class="option-card"><div class="opt-head"><code>-i &lt;genome.fasta&gt;</code><span class="opt-badge required">Required</span></div><p>Genome FASTA input, optionally gzip-compressed. IDs must be unique and every record non-empty; lowercase DNA is supported.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--gff &lt;annotation.gff3&gt;</code><span class="opt-badge">Optional</span></div><p>After the DNA genome stage, run GFF3-guided protein classification and write a Rule V2 comparison. <code>--plant-class</code> remains required.</p></div>
-          <div class="option-card"><div class="opt-head"><code>-o &lt;OUTPUT.DIR&gt;</code><span class="opt-badge required">Required</span></div><p>Output directory. It is created if missing, and the input filename becomes the output prefix.</p></div>
-          <div class="option-card"><div class="opt-head"><code>-x &lt;mot.txt&gt;</code><span class="opt-badge default">Built-in</span></div><p>Optional PWM profile. The standard profile is embedded when omitted.</p></div>
-          <div class="option-card"><div class="opt-head"><code>-y &lt;store.txt&gt;</code><span class="opt-badge default">Built-in</span></div><p>Optional CDF profile paired with the custom PWM file.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--flank &lt;bp&gt;</code><span class="opt-badge default">2000</span></div><p>Flanking bases included on each side of an extracted locus sequence.</p></div>
-        </div>
-      </div>
-
-      <div class="ref-panel" id="cli-panel-runtime" role="tabpanel" aria-labelledby="cli-tab-runtime" hidden>
-        <div class="option-grid">
-          <div class="option-card"><div class="opt-head"><code>-t &lt;n&gt;</code><span class="opt-badge default">Auto</span></div><p>Worker threads. Use no more than the number of physical CPU cores.</p></div>
-          <div class="option-card"><div class="opt-head"><code>-n &lt;n&gt;</code><span class="opt-badge default">1000</span></div><p>Number of fragments processed per batch.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--checkpoint &lt;dir&gt;</code><span class="opt-badge">Resume</span></div><p>Save and reload validated motif results. Input, profiles, thresholds and assembly settings are fingerprinted.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--progress &lt;mode&gt;</code><span class="opt-badge default">auto</span></div><p>Select <code>auto</code>, <code>bar</code>, <code>simple</code> or <code>off</code> progress reporting.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--log-level &lt;level&gt;</code><span class="opt-badge default">info</span></div><p>Set <code>trace</code>, <code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code> logging.</p></div>
-        </div>
-      </div>
-
-      <div class="ref-panel" id="cli-panel-seeding" role="tabpanel" aria-labelledby="cli-tab-seeding" hidden>
-        <div class="option-grid">
-          <div class="option-card"><div class="opt-head"><code>--flexible-seed &lt;n&gt;</code><span class="opt-badge default">3</span></div><p>Seed when at least <code>n</code> distinct NB-ARC motifs appear in strictly increasing rank order. Enabled by default.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--no-flexible-seed</code><span class="opt-badge">Strict</span></div><p>Use exact motif-id seed combinations only.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--require-ploop</code><span class="opt-badge">Precision</span></div><p>Require <code>motif_1</code> for flexible seeding.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--relaxed-seed &lt;n&gt;</code><span class="opt-badge">Alternative</span></div><p>Accept a consecutive run containing at least <code>n</code> NB-ARC motifs. Requires <code>--no-flexible-seed</code>.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--motif-accept-p &lt;p&gt;</code><span class="opt-badge default">1e-5</span></div><p>Final motif acceptance p-value threshold.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--motif-prelim-p &lt;p&gt;</code><span class="opt-badge default">1e-4</span></div><p>Cheap prefilter threshold applied before full p-value evaluation.</p></div>
-        </div>
-      </div>
-
-      <div class="ref-panel" id="cli-panel-library" role="tabpanel" aria-labelledby="cli-tab-library" hidden>
-        <div class="option-grid">
-          <div class="option-card"><div class="opt-head"><code>--motif-category ID=CAT</code><span class="opt-badge">Metadata</span></div><p>Declare categories outside the built-in rules, for example <code>21=CC,25=TIR</code>. Repeatable or comma-separated.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--seed-combination IDS</code><span class="opt-badge">Seeds</span></div><p>Add an exact seed combination such as <code>21,4</code>; separate multiple combinations with semicolons.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--signature IDS</code><span class="opt-badge">Filter</span></div><p>Add a local fragment signature such as <code>25,26</code>; separate multiple signatures with semicolons.</p></div>
-        </div>
-      </div>
-
-      <div class="ref-panel" id="cli-panel-protein" role="tabpanel" aria-labelledby="cli-tab-protein" hidden>
-        <div class="option-grid">
-          <div class="option-card"><div class="opt-head"><code>--gff &lt;FILE&gt;</code><span class="opt-badge protein">Joint mode</span></div><p>Complete DNA first, then parse plain or gzipped GFF3, extract CDS, classify proteins with ordered HMM evidence, and write comparison summaries and lists. GFF3 scan failures fall back to DNA-only success with a warning.</p></div>
-          <div class="option-card"><div class="opt-head"><code>--hmm &lt;FILE&gt;</code><span class="opt-badge protein">Repeatable</span></div><p>Add or override HMM models by accession; each file may contain multiple models.</p></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Output formats: grouped file cards -->
-    <div class="center reveal" style="margin-top: 54px;">
-      <h3 class="h3">Output formats</h3>
-      <p class="lead">Files are written into <code>-o</code> by default and prefixed by the input genome
-        filename after removing <code>.fa</code>, <code>.fasta</code>, <code>.fna</code>,
-        <code>.fas</code>, <code>.ffn</code> or <code>.gz</code>.</p>
-    </div>
-
-    <div class="output-groups reveal">
-      <div class="output-group">
-        <div class="output-group-head">
-          <div><div class="output-kicker">Genome-driven mode</div><h4>DNA annotation results</h4></div>
-          <span class="output-count">9 files</span>
-        </div>
-        <div class="output-grid">
-          <div class="output-card"><code>&lt;prefix&gt;.nlr.txt</code><p>Six-column NLR report: sequence, name, class, start, end and strand.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.nlr.gff</code><p>GFF2 locus intervals with the live run timestamp and <code>FastNLR</code> as source.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.nlr.bed</code><p>BED12 motif blocks with completeness and stop-codon colours.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.motifs.bed</code><p>Per-motif intervals, scores and p-values.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.nbarc.fasta</code><p>P-loop-anchored NB-ARC multiple alignment.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.loci.fasta</code><p>Locus sequences with flanking bases and strand-aware orientation.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.stats.tsv</code><p>Global, per-chromosome and per-motif statistics.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.summary.txt</code><p>Human-readable counts, class breakdown and output inventory.</p></div>
-          <div class="output-card"><code>&lt;prefix&gt;.summary.json</code><p>Machine-readable results for the desktop app and R reporting.</p></div>
-        </div>
-        <details class="output-snippet">
-          <summary>Show GFF2 header example</summary>
-          <pre>##gff-version 2
-##source-version FastNLR V2.1.0
-##date 2026-11-09 14:53:40
-##Type DNA</pre>
-        </details>
-      </div>
-
-      <div class="output-group">
-        <div class="output-group-head">
-          <div><div class="output-kicker">Joint mode · GFF3 stage</div><h4>Gene protein classification results</h4></div>
-          <span class="output-count">9 files</span>
-        </div>
-        <div class="output-grid">
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.cds.fasta</code><p>Longest-transcript CDS sequences in gene direction.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.proteins.fasta</code><p>Translated proteins used for ordered HMM scanning.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.domains.tsv</code><p>Domain evidence with protein, CDS and genomic coordinates.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.genes.tsv</code><p>All translated gene/transcript classifications.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.nlr.tsv</code><p>NLR candidate subset with class, family and domain layout.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.nlr.gff3</code><p>Gene-level NLR annotations in GFF3.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.skipped.tsv</code><p>Models skipped because of missing contigs or invalid structures.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.summary.txt</code><p>Human-readable run and classification summary.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.gff.summary.json</code><p>Machine-readable counts and domain model metadata.</p></div>
-        </div>
-      </div>
-
-      <div class="output-group">
-        <div class="output-group-head">
-          <div><div class="output-kicker">Joint mode</div><h4>DNA versus GFF3 comparison</h4></div>
-          <span class="output-count">4 files</span>
-        </div>
-        <div class="output-grid">
-          <div class="output-card protein"><code>&lt;prefix&gt;.comparison.summary.json</code><p>Rule V2 metadata, unique-locus counts, rates, reciprocal 50% sensitivity, family agreement, and per-sequence metrics.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.comparison.summary.txt</code><p>Human-readable counts, percentages, reference notice, and generated file list.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.comparison.loci.tsv</code><p>One row per unique DNA locus and GFF3 NLR gene with shared/potential/missed status.</p></div>
-          <div class="output-card protein"><code>&lt;prefix&gt;.comparison.pairs.tsv</code><p>All primary same-sequence overlap pairs with overlap length and family-match flags.</p></div>
-        </div>
-      </div>
+    <p class="note-line">
+      <code>--plant-class monocot|dicot</code> is required because the DNA genome stage always runs, including with <code>--gff</code>.
+    </p>
+    <div class="section-links">
+      <a href="doc.html#cli-reference">Full CLI reference</a>
+      <a href="doc.html#gff3-comparison">GFF3 comparison rules</a>
+      <a href="doc.html#output-formats">Output formats</a>
     </div>
   </div>
 </section>
 
-<!-- ============================================================
-     Features 特性
-     ============================================================ -->
 <section class="section section--tint" id="features">
   <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Features</span>
-      <h2 class="h2">Built for speed, shipped self-contained</h2>
-      <p class="lead">A self-contained pipeline that installs from bioconda and runs out of the box on validated FASTA — no extra config files, no setup.</p>
+    <div class="section-head reveal">
+      <h2 class="h2">Fast, self-contained NLR annotation</h2>
+      <p class="lead">A focused pipeline built for genome-scale plant NLR discovery, with optional GFF3 validation and comparison.</p>
     </div>
 
-    <div class="grid grid-3" style="margin-top: 52px;">
-      <div class="card reveal">
+    <div class="features-grid reveal">
+      <div class="card">
         <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
         </div>
-        <h3>High performance</h3>
-        <p>Rust with rayon multithreading, memory-mapped FASTA parsing, and SIMD (<code>wide</code>) cross-window scoring. Plant genomes finish in seconds to minutes.</p>
+        <h3>High-performance Rust pipeline</h3>
+        <p>Rayon multithreading, memory-mapped FASTA reading and SIMD (<code>wide</code>) cross-window scoring. Throughput stays near 3.7 Mb/s across 197 Mb–4.7 Gb genomes.</p>
       </div>
 
-      <div class="card reveal">
+      <div class="card">
         <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18M5 5l14 14M19 5 5 19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </div>
-        <h3>Zero-config binary</h3>
-        <p>The standard <code>mot.txt</code> (PWM) and <code>store.txt</code> (CDF) configs are embedded at compile time. Input is checked before scanning: duplicate IDs, empty records and invalid sequence bytes are rejected, while lowercase DNA is supported.</p>
+        <h3>DNA + GFF3 joint workflow</h3>
+        <p>Complete DNA first, translate the longest CDS transcript per annotated gene, classify proteins with 23 Pfam HMMs, then compare Result1 and Result2.</p>
       </div>
 
-      <div class="card reveal">
+      <div class="card">
         <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/></svg>
         </div>
-        <h3>Coordinate-consistent</h3>
-        <p>Loci FASTA headers match the sliced sequence after applying <code>--flank</code> and contig-boundary clamping. GFF/BED report the unflanked core locus, so the intervals are equal only when <code>--flank 0</code>.</p>
+        <h3>Flexible seeding and HMM refinement</h3>
+        <p>Additive category/rank seeding recovers divergent loci, HMM evidence fills missing N-terminal domains, and tandem-repeat-aware assembly avoids split genes.</p>
       </div>
 
-      <div class="card reveal">
+      <div class="card">
         <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h10M4 17h13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-4M20 12a8 8 0 0 1-14 4M12 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </div>
-        <h3>DNA + GFF3 comparison mode</h3>
-        <p>Add <code>--gff</code> to complete DNA first, then translate the longest CDS transcript per gene and classify proteins with 23 bundled Pfam HMMs. FastNLR writes Rule V2 shared/unique counts, rates, and locus/pair lists while keeping LRR as C-terminal evidence only after NB-ARC.</p>
+        <h3>Resumable and cancellation-safe</h3>
+        <p>Checkpoints fingerprint the input, profiles, thresholds and runtime rules. Canceled jobs never persist a partial scan as a complete checkpoint.</p>
       </div>
 
-      <div class="card reveal">
+      <div class="card">
         <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 12a8 8 0 0 1 14-4M20 12a8 8 0 0 1-14 4M12 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <h3>Resumable runs</h3>
-        <p><code>--checkpoint</code> saves motif results atomically after a complete scan; reruns skip the expensive scanning step and go straight to assembly. A versioned manifest rejects stale inputs, profiles, thresholds or runtime rules instead of silently reusing mismatched results.</p>
+        <h3>Publication-ready outputs</h3>
+        <p>GFF2, BED12, FASTA, TSV and JSON summaries, with deterministic ordering, coordinate-consistent extraction and shared/unique comparison lists.</p>
       </div>
 
-      <div class="card reveal">
+      <div class="card">
         <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <h3>Rich reporting</h3>
-        <p>Human-readable summary and TSV statistics (global / per-chromosome / per-motif) out of the box — no external tools.</p>
+        <h3>Self-contained and strict</h3>
+        <p>Embedded default PWM and CDF profiles, validated FASTA input, lowercase/soft-masked DNA support and no external configuration required.</p>
       </div>
+    </div>
 
-      <div class="card reveal">
-        <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 8h16M4 12h10M4 16h13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </div>
-        <h3>Flexible seeding, on by default</h3>
-        <p>Category/rank-based seeding runs out of the box and recovers divergent NLR/RNL loci. It is <strong>additive</strong> — it never drops a locus that the exact motif-id seed combinations would have found (<code>--no-flexible-seed</code> restores the strict behaviour).</p>
-      </div>
-
-      <div class="card reveal">
-        <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3v6m0 0 4 4m-4-4-4 4M5 21h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </div>
-        <h3>HMM-assisted N-terminal domains</h3>
-        <p>When the PWM library does not identify a CC/TIR domain, the locus is checked with the bundled HMMER profiles also used in the GFF3 comparison stage. HMM hits fill the missing N-terminal domain instead of leaving a bare <code>NBARC-LRR</code>.</p>
-      </div>
-
-      <div class="card reveal">
-        <div class="card-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 7h9M4 12h9M4 17h9M16 7v10m0 0-3-3m3 3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </div>
-        <h3>Tandem-repeat aware assembly</h3>
-        <p>Repeated or duplicated domain units and trailing NB-ARC segments are merged back into their parent locus, so a single gene is not reported as several split loci.</p>
-      </div>
+    <div class="section-links reveal">
+      <a href="doc.html#features">All detailed features</a>
+      <a href="doc.html#architecture">Pipeline and crate architecture</a>
     </div>
   </div>
 </section>
 
-<!-- ============================================================
-     Extended motif library 扩展 motif 库
-     ============================================================ -->
-<section class="section" id="library">
+<section class="section" id="principle">
   <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Motif library</span>
-      <h2 class="h2">Extended RNL / TIR library</h2>
-      <p class="lead">The default build ships 22 motif profiles: the classic 20 plus conservative
-        RNL/helper-CC profiles 21 and 23. The repository also contains the full optional
-        28-motif RNL/TIR library.</p>
+    <div class="section-head reveal">
+      <h2 class="h2">From sequence to annotated NLR loci</h2>
+      <p class="lead">A six-frame motif pipeline for unannotated genomes, extended by an optional GFF3-guided protein workflow.</p>
     </div>
 
-    <div class="table reveal" style="margin-top: 44px;">
-      <table>
-        <thead><tr><th>Motifs</th><th>What they add</th></tr></thead>
-        <tbody>
-          <tr><td class="mono">21–24</td><td>RNL / helper-NLR N-terminal CC motifs (<code>ADR1</code>, <code>NRG1</code> and Solanaceous <code>NRC</code>); 21 and 23 are also present in the conservative default profile.</td></tr>
-          <tr><td class="mono">25–28</td><td>TIR-family motifs, covering short and TIR-only loci that the standard <code>[18,15,13]</code> seed could miss.</td></tr>
-        </tbody>
-      </table>
+    <div class="principle-layout reveal">
+      <figure class="principle-figure">
+        <div class="principle-scroll" tabindex="0" aria-label="FastNLR workflow diagram">
+          <img src="assets/images/workflow-diagram.svg" alt="FastNLR workflow diagram showing genome sequence processing through six-frame translation, PWM/CDF motif scanning, filtering, locus assembly and HMM domain refinement, plus an optional GFF3-guided protein classification branch." width="1280" height="500" loading="lazy" decoding="async" />
+        </div>
+        <figcaption>FastNLR workflow for DNA genome mode and the optional GFF3-guided protein mode.</figcaption>
+      </figure>
+      <div class="mode-stack">
+        <div class="mode-card">
+          <h3>DNA genome mode</h3>
+          <ul>
+            <li>Overlapping fragments and six-frame translation</li>
+            <li>PWM + CDF motif scanning with SIMD scoring</li>
+            <li>Signature filtering and genome-coordinate mapping</li>
+            <li>Exact + flexible seed assembly with repeat absorption</li>
+            <li>HMM-assisted N-terminal refinement and multi-format output</li>
+          </ul>
+        </div>
+        <div class="mode-card">
+          <h3>GFF3 joint mode</h3>
+          <ul>
+            <li>Complete and write DNA results first</li>
+            <li>Longest CDS transcript per gene and protein translation</li>
+            <li>23 Pfam HMMs and ordered domain architecture</li>
+            <li>Result1 versus Result2 shared/unique comparison</li>
+            <li>Protein, domain and genomic coordinate tables</li>
+          </ul>
+        </div>
+      </div>
     </div>
 
-    <div class="code reveal" style="margin-top: 22px;">
-      <div class="code-head"><span class="fn">shell</span><button class="copy-btn" data-copy="extlib">Copy</button></div>
-      <pre id="code-extlib"><span class="c"># enable the extended library (declares categories, seeds and signatures)</span>
-source <span class="opt">data/motif_library_rnl_tir/flags.sh</span>
-fastnlr <span class="cmd">-i</span> genome.fasta <span class="cmd">-o</span> out \
-  <span class="cmd">--plant-class</span> dicot \
-  <span class="cmd">-x</span> <span class="opt">data/motif_library_rnl_tir/mot.txt</span> \
-  <span class="cmd">-y</span> <span class="opt">data/motif_library_rnl_tir/store.txt</span> \
-  --motif-category <span class="opt">"$TIS_MOTIF_CATEGORY"</span> \
-  --seed-combination <span class="opt">"$TIS_SEED_COMBINATION"</span> \
-  --signature <span class="opt">"$TIS_SIGNATURE"</span></pre>
+    <div class="section-links reveal">
+      <a href="doc.html#architecture">Detailed pipeline and architecture</a>
+      <a href="doc.html#gff3-comparison">GFF3 workflow and comparison rules</a>
     </div>
-
-    <p class="wide-copy reveal" style="margin-top: 22px;">
-      Because these motifs live outside the built-in rule tables they must be enabled together with
-      their declared categories, seeds and signatures; <code>flags.sh</code> holds the complete
-      parameter lists. Historical Wm82 testing showed improved RNL/helper-NLR coverage; current
-      RefPlantNLR measurements are reported in the performance table below. See the
-      <a href="https://github.com/CropCoder/FastNLR/blob/main/data/motif_library_rnl_tir/README.md" target="_blank" rel="noopener">library README</a>
-      for the design rationale and regeneration workflow.
-    </p>
   </div>
 </section>
 
-<!-- ============================================================
-     Architecture 架构
-     ============================================================ -->
-<section class="section section--tint" id="architecture">
+<section class="section section--tint" id="performance">
   <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Architecture</span>
-      <h2 class="h2">A layered Cargo workspace</h2>
-      <p class="lead">Each crate owns a single responsibility; the dependency graph flows bottom-up.</p>
+    <div class="section-head reveal">
+      <h2 class="h2">Validated accuracy and genome-scale performance</h2>
+      <p class="lead">DNA-mode benchmarks on curated gold-standard sets and 18 plant genomes.</p>
     </div>
 
-    <!-- 流水线 -->
-    <div class="pipeline reveal">
-      <div class="pipe-step"><div class="n">01</div><div class="t">FASTA</div><div class="d">chop · overlap</div></div>
-      <span class="pipe-arrow">→</span>
-      <div class="pipe-step"><div class="n">02</div><div class="t">Translate</div><div class="d">six frames</div></div>
-      <span class="pipe-arrow">→</span>
-      <div class="pipe-step"><div class="n">03</div><div class="t">Scan</div><div class="d">PWM + CDF</div></div>
-      <span class="pipe-arrow">→</span>
-      <div class="pipe-step"><div class="n">04</div><div class="t">Filter</div><div class="d">signature</div></div>
-      <span class="pipe-arrow">→</span>
-      <div class="pipe-step"><div class="n">05</div><div class="t">Assemble</div><div class="d">3-step + absorb</div></div>
-      <span class="pipe-arrow">→</span>
-      <div class="pipe-step"><div class="n">06</div><div class="t">Output</div><div class="d">multi-format</div></div>
+    <div class="stats-band reveal">
+      <div class="stat">
+        <div class="stat-value">99.75%</div>
+        <div class="stat-label">RefPlantNLR detection</div>
+        <div class="stat-note">399 / 400 curated NLR CDS</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value">3.7 Mb/s</div>
+        <div class="stat-label">Typical DNA-mode throughput</div>
+        <div class="stat-note">18-genome benchmark, 8 threads</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value">18</div>
+        <div class="stat-label">Genomes benchmarked</div>
+        <div class="stat-note">197 Mb–4.7 Gb</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value">23</div>
+        <div class="stat-label">Bundled Pfam HMMs</div>
+        <div class="stat-note">Core and LRR models</div>
+      </div>
     </div>
 
-    <!-- crate 分层 -->
-    <div class="crates reveal">
-      <div class="crate"><span class="cname">nlr-core</span><span class="cdesc">Domain model + hardcoded rule tables (rank / class / color / seed / signature / consensus).</span></div>
-      <div class="crate"><span class="cname">nlr-config</span><span class="cdesc">Parse <code>mot.txt</code> (PWM) and <code>store.txt</code> (CDF); embedded default config support.</span></div>
-      <div class="crate"><span class="cname">nlr-seq</span><span class="cdesc">Six-frame translation, reverse complement, codon table, FASTA reader, chopper.</span></div>
-      <div class="crate"><span class="cname">nlr-scan</span><span class="cdesc">Sliding-window scoring + non-overlap arbitration + signature pre-filter (SIMD).</span></div>
-      <div class="crate"><span class="cname">nlr-assemble</span><span class="cdesc">findSeeds → mergeSeeds → elongate three-step assembly, plus tandem-repeat absorption.</span></div>
-      <div class="crate"><span class="cname">nlr-domain</span><span class="cdesc">Protein-mode HMMER domain scanning (NB-ARC / TIR / CC) + architecture classification.</span></div>
-      <div class="crate"><span class="cname">nlr-output</span><span class="cdesc">txt / GFF / BED / motifBED / alignment-fasta / loci-fasta / TSV output.</span></div>
-      <div class="crate"><span class="cname">nlr-report</span><span class="cdesc">Run statistics aggregation.</span></div>
-      <div class="crate"><span class="cname">nlr-plot</span><span class="cdesc">Standalone optional PNG plotting library; not invoked by the CLI result pipeline.</span></div>
-      <div class="crate"><span class="cname">nlr-cli</span><span class="cdesc">clap CLI entry + pipeline orchestration (rayon + checkpoint + SIGINT); binary: <code>fastnlr</code>.</span></div>
-    </div>
-  </div>
-</section>
-
-<!-- ============================================================
-     Performance 性能
-     ============================================================ -->
-<section class="section" id="performance">
-  <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Performance</span>
-      <h2 class="h2">Genome-scale, memory-efficient</h2>
-      <p class="lead">Memory-mapped FASTA parsing and SIMD scoring keep throughput flat across two orders of magnitude of genome size. Measured on 18 plant genomes, 8 threads, median of 3 runs.</p>
+    <div class="chart-stack reveal">
+      <figure class="chart-card">
+        <img src="assets/images/benchmark-accuracy.png" alt="Genome-level detection accuracy across seven gold-standard genomes and RefPlantNLR positive-control rates for FastNLR and NLR-Annotator." width="2125" height="1594" loading="lazy" decoding="async" />
+        <figcaption><strong>DNA-mode accuracy.</strong> Genome-level detection with Wilson 95% confidence intervals across seven gold-standard genomes, plus RefPlantNLR positive-control concordance (FastNLR v2.0.4 vs NLR-Annotator v2.1b).</figcaption>
+      </figure>
+      <figure class="chart-card">
+        <img src="assets/images/refplantnlr-comparison.png" alt="RefPlantNLR overall concordance and family-resolved recall for FastNLR and NLR-Annotator." width="4251" height="2125" loading="lazy" decoding="async" />
+        <figcaption><strong>RefPlantNLR concordance.</strong> Overall detection, class, family, TIR and RNL rates and family-resolved recall on 400 curated NLR CDS (FastNLR v2.0.4 vs NLR-Annotator v2.1b).</figcaption>
+      </figure>
     </div>
 
-    <div class="stats-band reveal" style="margin-top: 44px;">
-      <div class="stat"><div class="val" data-count="18">18</div><div class="lbl">Genomes benchmarked</div></div>
-      <div class="stat"><div class="val" data-count="69">69</div><div class="lbl">Tests passing</div></div>
-      <div class="stat"><div class="val" data-count="6">6</div><div class="lbl">Reading frames</div></div>
-      <div class="stat"><div class="val" data-count="4">4</div><div class="lbl">Conda platforms</div></div>
-    </div>
-
-    <div class="table reveal" style="margin-top: 44px;">
-      <table>
-        <thead><tr><th>Genome</th><th>Size</th><th>Threads</th><th>Wall time</th><th>Peak RSS</th></tr></thead>
-        <tbody>
-          <tr><td class="mono">Cucumis sativus</td><td>197 Mb</td><td>8</td><td>53.5 s</td><td>210 MB</td></tr>
-          <tr><td class="mono">Glycine max</td><td>991 Mb</td><td>8</td><td>269.5 s</td><td>968 MB</td></tr>
-          <tr><td class="mono">Hordeum vulgare</td><td>4.3 Gb</td><td>8</td><td>1174 s</td><td>4159 MB</td></tr>
-          <tr><td class="mono">Zanthoxylum bungeanum</td><td>4.7 Gb</td><td>8</td><td>1230 s</td><td>4625 MB</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <p class="wide-copy reveal" style="margin-top: 26px;">
-      Throughput holds at roughly <b>3.7 Mb/s</b> end to end, and peak memory stays close to 1:1
-      with genome size (ratios 0.97–1.15 in the benchmark) — budget RAM of the same order as the
-      assembly. Multithreading scales 13–19× from 4 to 128 threads on the largest genomes; keep
-      <code>-t</code> at or below the physical core count, since oversubscription costs performance.
-    </p>
-
-    <div class="table reveal" style="margin-top: 34px;">
-      <table>
-        <thead><tr><th>Recall on RefPlantNLR (400 curated NLR CDS)</th><th>Gene recall</th><th>RNL / helper NLR</th></tr></thead>
-        <tbody>
-          <tr><td class="mono">Default (22 motifs; flexible on)</td><td>99.75%</td><td>8 / 8</td></tr>
-          <tr><td class="mono">Flexible seed (explicit; same semantics)</td><td>99.75%</td><td>8 / 8</td></tr>
-          <tr><td class="mono">Extended (28 motifs)</td><td>99.75%</td><td>6 / 8</td></tr>
-          <tr><td class="mono">Protein mode (HMM)</td><td>99.50%</td><td>6 / 8</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <p class="wide-copy reveal" style="margin-top: 22px;">
-      DNA mode reaches <b>96.49%</b> domain-architecture agreement with the curated annotation —
-      <b>98.19%</b> once the 12 reference entries whose <code>Structure</code> and
-      <code>Subclass</code> columns contradict each other are excluded — with per-domain F1 of
-      1.000 (NB-ARC), 0.999 (LRR), 0.995 (TIR) and 0.989 (CC). LRR calls reach 99.7% sensitivity
-      at 100% specificity, and no gene is reported as split loci.
-    </p>
-  </div>
-</section>
-
-<!-- ============================================================
-     Correctness 正确性 / 修复清单
-     ============================================================ -->
-<section class="section section--tint" id="correctness">
-  <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Correctness</span>
-      <h2 class="h2">Implementation notes</h2>
-      <p class="lead">Unit, integration and documentation tests cover coordinate mapping, six-frame translation, motif scanning, three-step assembly with tandem-repeat absorption, protein-mode domain classification, seeding rules, checkpoint integrity, strict profile parsing, and every output format.</p>
-    </div>
-
-    <div class="fixes">
-      <div class="fix reveal"><span class="idx">1</span><span class="ft">The NB-ARC alignment FASTA uses corrected P-loop location logic.</span></div>
-      <div class="fix reveal"><span class="idx">2</span><span class="ft">The NB-ARC alignment FASTA replaces stop codons and unknown amino acids with <code>_</code>.</span></div>
-      <div class="fix reveal"><span class="idx">3</span><span class="ft">The loci FASTA applies a unified coordinate clamp on the last contig.</span></div>
-      <div class="fix reveal"><span class="idx">4</span><span class="ft">The loci FASTA extracts from every contig, not only the first.</span></div>
-      <div class="fix reveal"><span class="idx">5</span><span class="ft">The loci FASTA keeps extracted coordinates consistent with the reported GFF/BED coordinates.</span></div>
-      <div class="fix reveal"><span class="idx">6</span><span class="ft"><code>##date</code> uses the current system time; checkpoint resumes retain the first-run timestamp for byte-identical output.</span></div>
-      <div class="fix reveal"><span class="idx">7</span><span class="ft">GFF <code>##source-version</code> and <code>source</code> column relabeled <code>FastNLR</code>.</span></div>
-      <div class="fix reveal"><span class="idx">8</span><span class="ft">p-value rendering in motif BED / export TSV uses scientific notation for very small values.</span></div>
-      <div class="fix reveal"><span class="idx">9</span><span class="ft">Forward- and reverse-strand motifs are assembled independently; a locus can no longer mix strands.</span></div>
-      <div class="fix reveal"><span class="idx">10</span><span class="ft">Desktop cancellation cannot persist a partial scan as a complete checkpoint.</span></div>
-      <div class="fix reveal"><span class="idx">11</span><span class="ft">TIR acceptance is rejected when it is looser than the generic motif acceptance threshold.</span></div>
+    <div class="metrics-note reveal">
+      <p class="wide-copy">
+        Charts summarize DNA-mode benchmarks from FastNLR v2.0.4. FastNLR v2.1.0 retains DNA mode and adds the ordered DNA + GFF3 comparison workflow.
+        Full tables, metric definitions and validation caveats are in the documentation.
+      </p>
+      <div class="section-links">
+        <a href="doc.html#performance">Full benchmarks and methodology</a>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- ============================================================
-     Citation 引用
-     ============================================================ -->
 <section class="section" id="citation">
   <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Citation</span>
-      <h2 class="h2">Acknowledgements</h2>
+    <div class="section-head reveal">
+      <h2 class="h2">How to cite FastNLR</h2>
     </div>
-    <div class="cite reveal" style="margin-top: 30px;">
+    <div class="cite reveal">
       <p>FastNLR is developed and maintained by the project contributors. A dedicated manuscript is in preparation; until then, please cite this repository:</p>
       <blockquote><em>FastNLR: a high-speed, accurate NLR annotation tool.</em> <a href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">github.com/CropCoder/FastNLR</a></blockquote>
     </div>
   </div>
 </section>
+</main>
 
-<!-- ============================================================
-     Changelog 版本更新日志
-     ============================================================ -->
-<section class="section" id="changelog">
-  <div class="wrap">
-    <div class="center reveal">
-      <span class="eyebrow">Changelog</span>
-      <h2 class="h2">Version history</h2>
-      <p class="lead">Release timeline of FastNLR with a short summary of what changed in each version.</p>
-    </div>
-    <div class="timeline">
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v2.1.0</span>
-          <span class="tl-date">2026-12-16</span>
-        </div>
-        <p class="tl-desc">Run DNA and GFF3-guided classification as one ordered workflow, then write Rule V2 shared/unique counts, reciprocal 50% sensitivity, family agreement, and locus/pair lists across the CLI and desktop app.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v2.0.4</span>
-          <span class="tl-date">2026-12-09</span>
-        </div>
-        <p class="tl-desc">Isolate forward and reverse strand assembly, prevent canceled desktop jobs from writing complete partial checkpoints, validate the TIR threshold against the generic motif threshold, and synchronize release metadata.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v2.0.3</span>
-          <span class="tl-date">2026-12-03</span>
-        </div>
-        <p class="tl-desc">Finalize the Linux CLI and Windows/macOS desktop release, require explicit plant class for DNA mode, restore TIR-only desktop results, tighten ordered-domain classification, and remove the Web service module.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v2.0.2</span>
-          <span class="tl-date">2026-11-19</span>
-        </div>
-        <p class="tl-desc">Strict FASTA validation now rejects duplicate identifiers, empty records and invalid sequence bytes consistently across plain, gzip and memory-mapped inputs. Lowercase soft-masked DNA translates identically to uppercase sequence, and release metadata is synchronized across the CLI, desktop app, installers and documentation.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.9.2</span>
-          <span class="tl-date">2026-11-12</span>
-        </div>
-        <p class="tl-desc">HMM filtering, completeness finalization, and deterministic motif output now share the same result path across fresh runs and checkpoint recovery. Release assets use the platform-specific Windows installer name and omit separate SHA256 summary files.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.9.1</span>
-          <span class="tl-date">2026-11-10</span>
-        </div>
-        <p class="tl-desc">GFF3-guided gene protein annotation with longest-transcript selection, CDS translation, streaming multithreaded HMM/PWM scanning, protein/CDS/genomic domain coordinates, and an optional annotation workflow across CLI, desktop, and Web APIs.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.8.0</span>
-          <span class="tl-date">2026-11-09</span>
-        </div>
-        <p class="tl-desc">Native Windows and Apple Silicon desktop applications with live progress, cancellation, persistent history, result tables, summary charts, and automated GitHub release packaging.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.7.2</span>
-          <span class="tl-date">2026-11-08</span>
-        </div>
-        <p class="tl-desc">Linux x86_64 release binaries now build against glibc 2.17, restoring compatibility with CentOS 7, RHEL 8, Debian 11, Ubuntu 20.04, and newer.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.7.1</span>
-          <span class="tl-date">2026-11-08</span>
-        </div>
-        <p class="tl-desc">TIR-specific significance threshold, evidence-weighted N-terminal arbitration, and completeness reporting temporarily disabled.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.7.0</span>
-          <span class="tl-date">2026-11-03</span>
-        </div>
-        <p class="tl-desc">Web server, service layer, desktop scaffold, and visualization; loci extraction restricted to the matching contig; release asset naming adjustments.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.6.0</span>
-          <span class="tl-date">2026-10-30</span>
-        </div>
-        <p class="tl-desc">Decouple plot generation from CLI outputs and ship runtime fixes.</p>
-      </div>
-      <div class="tl-item reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.5.4</span>
-          <span class="tl-date">2026-10-21</span>
-        </div>
-        <p class="tl-desc">Correct version-sensitive documentation.</p>
-      </div>
-      <div class="tl-item reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.5.3</span>
-          <span class="tl-date">2026-10-16</span>
-        </div>
-        <p class="tl-desc">Require strictly increasing rank for flexible seeding.</p>
-      </div>
-      <div class="tl-item reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.5.2</span>
-          <span class="tl-date">2026-10-15</span>
-        </div>
-        <p class="tl-desc">Document the relaxed-seeding mutual exclusion in CLI help.</p>
-      </div>
-      <div class="tl-item reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.5.1</span>
-          <span class="tl-date">2026-10-12</span>
-        </div>
-        <p class="tl-desc">Colourise logs only when attached to a terminal.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.5.0</span>
-          <span class="tl-date">2026-10-12</span>
-        </div>
-        <p class="tl-desc">Accurate domain calls, tandem-repeat-aware assembly, and slimmed output.</p>
-      </div>
-      <div class="tl-item reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.4.1</span>
-          <span class="tl-date">2026-10-11</span>
-        </div>
-        <p class="tl-desc">Add PF12061 (R1-type CC) HMM and apply workspace-wide rustfmt/clippy cleanup.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.4.0</span>
-          <span class="tl-date">2026-10-09</span>
-        </div>
-        <p class="tl-desc">Add protein input mode with bundled HMMER domain scanning.</p>
-      </div>
-      <div class="tl-item reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.3.2</span>
-          <span class="tl-date">2026-10-08</span>
-        </div>
-        <p class="tl-desc">Validate motif profiles and stop fabricating significant hits when the CDF is incomplete.</p>
-      </div>
-      <div class="tl-item reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.3.1</span>
-          <span class="tl-date">2026-10-08</span>
-        </div>
-        <p class="tl-desc">Make NB-ARC alignment robust to extra motifs and deduplicate motifs in assembled loci.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.3.0</span>
-          <span class="tl-date">2026-10-01</span>
-        </div>
-        <p class="tl-desc">Add flexible seeding, a unified output directory, and plotting fixes.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.2.0</span>
-          <span class="tl-date">2026-09-23</span>
-        </div>
-        <p class="tl-desc">Improve CLI UX by surfacing the repository, author, issues, releases, and license.</p>
-      </div>
-      <div class="tl-item reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.1.1</span>
-          <span class="tl-date">2026-09-20</span>
-        </div>
-        <p class="tl-desc">Require explicit input/output flags and align CLI and source versions.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.1.0</span>
-          <span class="tl-date">2026-09-20</span>
-        </div>
-        <p class="tl-desc">Support motif libraries beyond 20 motifs with CLI-declared categories, seeds, and signatures; add TIR-only seeding and the optional extended RNL/TIR library; streaming chop with fragment-level parallelism.</p>
-      </div>
-      <div class="tl-item major reveal">
-        <span class="tl-dot"></span>
-        <div class="tl-head">
-          <span class="tl-version">v1.0.0</span>
-          <span class="tl-date">2026-08-20</span>
-        </div>
-        <p class="tl-desc">First public release — six-frame translation, PWM+CDF motif scanning, three-step locus assembly, and multi-format output.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============================================================
-     Footer 页脚
-     ============================================================ -->
-<footer class="footer">
+<footer class="footer" id="footer" aria-label="Site footer">
+  <canvas class="footer-canvas" id="footerCanvas" aria-hidden="true"></canvas>
   <div class="wrap footer-inner">
-    <div class="copy">© 2026 FastNLR · GPL-3.0-only</div>
-    <div class="f-links">
-      <a href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://github.com/CropCoder/FastNLR/releases" target="_blank" rel="noopener">Releases</a>
-      <a href="https://anaconda.org/bioconda/fastnlr" target="_blank" rel="noopener">bioconda</a>
-      <a href="https://github.com/CropCoder/FastNLR/issues" target="_blank" rel="noopener">Issues</a>
+    <div class="footer-brand">
+      <a class="footer-brand-link" href="#top" aria-label="Back to FastNLR top">
+        <span>FastNLR</span>
+        <span class="ver">v2.1.0</span>
+      </a>
+      <nav class="footer-quick-links" aria-label="FastNLR quick links">
+        <a href="index.html">Homepage</a>
+        <a href="doc.html">Documentation</a>
+        <a href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://anaconda.org/bioconda/fastnlr" target="_blank" rel="noopener">Bioconda</a>
+        <a href="https://crates.io/crates/fastnlr" target="_blank" rel="noopener">Rust crate</a>
+        <a href="https://www.rust-lang.org/" target="_blank" rel="noopener">Rust language</a>
+      </nav>
+      <button class="footer-signal" id="footerSignal" type="button" aria-pressed="false" aria-label="Activate footer particle field" title="Activate particle field">
+        <span class="signal-dot" aria-hidden="true"></span>
+        <span class="signal-label">Activate signal field</span>
+      </button>
     </div>
+
+    <nav class="footer-nav" aria-label="Footer navigation">
+      <div class="footer-col">
+        <span class="footer-heading">Explore</span>
+        <a href="#install">Install</a>
+        <a href="#usage">Quick start</a>
+        <a href="#features">Features</a>
+        <a href="#principle">Method</a>
+        <a href="#performance">Metrics</a>
+      </div>
+      <div class="footer-col">
+        <span class="footer-heading">Resources</span>
+        <a href="doc.html">Documentation</a>
+        <a href="doc.html#cli-reference">CLI reference</a>
+        <a href="doc.html#output-formats">Output formats</a>
+        <a href="https://github.com/CropCoder/FastNLR/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://anaconda.org/bioconda/fastnlr" target="_blank" rel="noopener">Bioconda</a>
+      </div>
+      <div class="footer-col">
+        <span class="footer-heading">Project</span>
+        <a href="https://github.com/CropCoder/FastNLR" target="_blank" rel="noopener">GitHub</a>
+        <a href="#citation">Citation</a>
+        <a href="https://github.com/CropCoder/FastNLR/issues" target="_blank" rel="noopener">Issues</a>
+        <a href="https://github.com/CropCoder/FastNLR/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      </div>
+    </nav>
+  </div>
+  <div class="wrap footer-base">
+    <span>© 2026 FastNLR · GPL-3.0-only</span>
+    <a class="footer-top-link" href="#top">
+      Back to top
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5m0 0-6 6m6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
   </div>
 </footer>
-
-<script>
-// ============================================================
-// 动效与交互脚本
-// ============================================================
-(function () {
-  // ---- 导航栏滚动状态与当前章节高亮 ----
-  var nav = document.getElementById('nav');
-  var navInner = nav.querySelector('.nav-inner');
-  var navGroups = Array.prototype.slice.call(document.querySelectorAll('.nav-group'));
-  var navSections = Array.prototype.slice.call(document.querySelectorAll('header[id], section[id]'));
-  var navTicking = false;
-  var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-  var setNavGroup = function (group, open) {
-    group.classList.toggle('open', open);
-    group.querySelector('.nav-trigger').setAttribute('aria-expanded', String(open));
-  };
-
-  var closeNavGroups = function (except) {
-    navGroups.forEach(function (group) {
-      if (group !== except) setNavGroup(group, false);
-    });
-  };
-
-  var setActiveSection = function (currentId) {
-    document.querySelectorAll('.nav-dropdown a, .mobile-menu a').forEach(function (link) {
-      if (link.getAttribute('href') === '#' + currentId) link.setAttribute('aria-current', 'location');
-      else link.removeAttribute('aria-current');
-    });
-    navGroups.forEach(function (group) {
-      var current = group.querySelector('.nav-dropdown a[aria-current="location"]');
-      var trigger = group.querySelector('.nav-trigger');
-      trigger.classList.toggle('current', Boolean(current));
-      if (current) trigger.setAttribute('aria-current', 'location');
-      else trigger.removeAttribute('aria-current');
-    });
-  };
-
-  var updateActiveNav = function () {
-    var marker = navInner.offsetHeight + 40;
-    var currentId = 'top';
-    navSections.forEach(function (section) {
-      if (section.getBoundingClientRect().top <= marker) currentId = section.id;
-    });
-    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
-      currentId = navSections[navSections.length - 1].id;
-    }
-    setActiveSection(currentId);
-  };
-
-  // 统一处理导航和页内书签：固定导航高度计入滚动偏移，并同步 URL 与分组高亮。
-  var scrollToHash = function (hash, smooth) {
-    if (!hash) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      setActiveSection('top');
-      return true;
-    }
-    var id = decodeURIComponent(hash.replace(/^#/, ''));
-    var target = id ? document.getElementById(id) : null;
-    if (!target) return false;
-    var top = id === 'top'
-      ? 0
-      : target.getBoundingClientRect().top + window.scrollY - navInner.offsetHeight - 16;
-    var behavior = smooth && !reducedMotion.matches ? 'smooth' : 'auto';
-    if (behavior === 'auto') {
-      // 覆盖 CSS smooth，确保首次加载、回退和减少动效模式立即落到正确位置。
-      var root = document.documentElement;
-      var previousBehavior = root.style.scrollBehavior;
-      root.style.scrollBehavior = 'auto';
-      window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
-      root.style.scrollBehavior = previousBehavior;
-    } else {
-      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-    }
-    setActiveSection(id);
-    return true;
-  };
-
-  var onScroll = function () {
-    nav.classList.toggle('scrolled', window.scrollY > 12);
-    if (navTicking) return;
-    navTicking = true;
-    requestAnimationFrame(function () {
-      updateActiveNav();
-      navTicking = false;
-    });
-  };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-
-  // ---- 桌面端分类菜单 ----
-  navGroups.forEach(function (group) {
-    var trigger = group.querySelector('.nav-trigger');
-    trigger.addEventListener('click', function (event) {
-      event.stopPropagation();
-      var open = !group.classList.contains('open');
-      closeNavGroups(group);
-      setNavGroup(group, open);
-    });
-    trigger.addEventListener('keydown', function (event) {
-      if (event.key !== 'ArrowDown') return;
-      event.preventDefault();
-      closeNavGroups(group);
-      setNavGroup(group, true);
-      var firstLink = group.querySelector('.nav-dropdown a');
-      if (firstLink) firstLink.focus();
-    });
-    group.addEventListener('focusout', function (event) {
-      if (!group.contains(event.relatedTarget)) setNavGroup(group, false);
-    });
-  });
-
-  // ---- 移动端分类菜单 ----
-  var burger = document.getElementById('burger');
-  var menu = document.getElementById('mobileMenu');
-
-  var setMobileMenu = function (open) {
-    menu.classList.toggle('open', open);
-    menu.setAttribute('aria-hidden', String(!open));
-    burger.setAttribute('aria-expanded', String(open));
-    burger.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
-  };
-
-  burger.addEventListener('click', function (event) {
-    event.stopPropagation();
-    setMobileMenu(!menu.classList.contains('open'));
-  });
-
-  document.querySelectorAll('a[href^="#"]').forEach(function (link) {
-    link.addEventListener('click', function (event) {
-      var hash = link.getAttribute('href');
-      var target = document.getElementById(decodeURIComponent(hash.slice(1)));
-      if (!target) return;
-      event.preventDefault();
-      closeNavGroups();
-      setMobileMenu(false);
-      try {
-        window.history.pushState(null, '', hash);
-      } catch (error) {
-        // file:// 预览时浏览器可能禁止 pushState，回退到原生 hash 导航。
-        window.location.hash = hash;
-      }
-      scrollToHash(hash, true);
-    });
-  });
-
-  document.addEventListener('click', function (event) {
-    if (nav.contains(event.target)) return;
-    closeNavGroups();
-    setMobileMenu(false);
-  });
-
-  document.addEventListener('keydown', function (event) {
-    if (event.key !== 'Escape') return;
-    var openGroup = null;
-    navGroups.forEach(function (group) {
-      if (group.classList.contains('open')) openGroup = group;
-    });
-    closeNavGroups();
-    if (openGroup) openGroup.querySelector('.nav-trigger').focus();
-    if (menu.classList.contains('open')) {
-      setMobileMenu(false);
-      burger.focus();
-    }
-  });
-
-  window.addEventListener('resize', function () {
-    if (window.innerWidth > 960) setMobileMenu(false);
-    updateActiveNav();
-  });
-  window.addEventListener('popstate', function () { scrollToHash(window.location.hash, false); });
-  window.addEventListener('hashchange', function () { scrollToHash(window.location.hash, false); });
-  window.addEventListener('load', function () {
-    if (window.location.hash) scrollToHash(window.location.hash, false);
-    updateActiveNav();
-  });
-  updateActiveNav();
-
-  // ---- 滚动渐入 reveal ----
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) {
-      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-    });
-  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-  document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
-
-  // ---- 快速开始 tab 切换 ----
-  var tabs = document.querySelectorAll('.tab');
-  var panels = {
-    conda: document.getElementById('panel-conda'),
-    binary: document.getElementById('panel-binary'),
-    source: document.getElementById('panel-source')
-  };
-  tabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      tabs.forEach(function (t) { t.classList.remove('active'); });
-      tab.classList.add('active');
-      Object.keys(panels).forEach(function (k) {
-        panels[k].style.display = (k === tab.dataset.tab) ? '' : 'none';
-      });
-    });
-  });
-
-  // ---- CLI reference category tabs ----
-  var refTabs = Array.prototype.slice.call(document.querySelectorAll('.ref-tab'));
-  var refPanels = Array.prototype.slice.call(document.querySelectorAll('.ref-panel'));
-
-  var activateRefTab = function (tab, moveFocus) {
-    refTabs.forEach(function (item) {
-      var active = item === tab;
-      item.classList.toggle('active', active);
-      item.setAttribute('aria-selected', String(active));
-      item.tabIndex = active ? 0 : -1;
-    });
-    refPanels.forEach(function (panel) {
-      panel.hidden = panel.id !== 'cli-panel-' + tab.dataset.ref;
-    });
-    if (moveFocus) tab.focus();
-  };
-
-  refTabs.forEach(function (tab, index) {
-    tab.addEventListener('click', function () { activateRefTab(tab, false); });
-    tab.addEventListener('keydown', function (event) {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
-      event.preventDefault();
-      var nextIndex = index;
-      if (event.key === 'Home') nextIndex = 0;
-      else if (event.key === 'End') nextIndex = refTabs.length - 1;
-      else nextIndex = (index + (event.key === 'ArrowRight' ? 1 : -1) + refTabs.length) % refTabs.length;
-      activateRefTab(refTabs[nextIndex], true);
-    });
-  });
-
-  // ---- 复制按钮 ----
-  document.querySelectorAll('.copy-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var id = btn.dataset.copy;
-      var text = document.getElementById('code-' + id).innerText;
-      var done = function () {
-        var old = btn.textContent;
-        btn.textContent = 'Copied';
-        setTimeout(function () { btn.textContent = old; }, 1400);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done);
-      } else {
-        var ta = document.createElement('textarea');
-        ta.value = text; document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); } catch (e) {}
-        document.body.removeChild(ta); done();
-      }
-    });
-  });
-
-  // ---- 数字计数动画 ----
-  var counter = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) {
-      if (!e.isIntersecting) return;
-      counter.unobserve(e.target);
-      var el = e.target;
-      var target = parseInt(el.dataset.count, 10);
-      var suffix = el.dataset.suffix || '';
-      var start = null;
-      var dur = 1200;
-      var step = function (ts) {
-        if (!start) start = ts;
-        var p = Math.min((ts - start) / dur, 1);
-        var eased = 1 - Math.pow(1 - p, 3); // ease-out cubic
-        var val = Math.round(target * eased);
-        el.textContent = val + suffix;
-        if (p < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    });
-  }, { threshold: 0.5 });
-  document.querySelectorAll('.stat .val').forEach(function (el) { counter.observe(el); });
-})();
-</script>
 
 </body>
 </html>
